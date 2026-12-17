@@ -1,0 +1,6 @@
+{
+  "name": "Midnight Post",
+  "description": "A cozy night-in sanctuary for private love letters, Open When envelopes, and shared memories with email and push notifications.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
