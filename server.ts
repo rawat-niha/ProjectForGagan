@@ -26,7 +26,8 @@ import { dispatchLetterNotifications, getEmailStatus } from './server/notificati
 
 dotenv.config();
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT =
+  process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 3000 : 3000;
 
 interface LetterRow {
   id: string;

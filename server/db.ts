@@ -19,11 +19,17 @@ export function getDb(): Client {
       authToken: tursoToken || undefined,
     });
   } else {
-    const dataDir = path.resolve(process.cwd(), 'data');
+    const customDbPath = process.env.DB_FILE_PATH?.trim();
+    const azureDefaultPath = process.env.WEBSITE_INSTANCE_ID
+      ? '/home/data/midnight-post.db'
+      : '';
+    const dbFile = customDbPath
+      ? path.resolve(customDbPath)
+      : azureDefaultPath || path.join(path.resolve(process.cwd(), 'data'), 'midnight-post.db');
+    const dataDir = path.dirname(dbFile);
     if (!fs.existsSync(dataDir)) {
       fs.mkdirSync(dataDir, { recursive: true });
     }
-    const dbFile = path.join(dataDir, 'midnight-post.db');
     client = createClient({
       url: `file:${dbFile}`,
     });
