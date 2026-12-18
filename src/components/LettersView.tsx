@@ -1,5 +1,6 @@
-import { Bell, BellOff, BookOpen, Heart, Search } from 'lucide-react';
+import { BookOpen, Heart, RefreshCw, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { MEDIA } from '../assets/media';
 import type { Letter } from '../types';
 import { estimateReadMinutes, formatLetterDate } from './LetterReaderModal';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -9,12 +10,8 @@ interface LettersViewProps {
   letters: Letter[];
   boyfriendName: string;
   senderName: string;
-  pushSupported: boolean;
-  pushSubscribed: boolean;
-  pushBusy: boolean;
-  pushFeedback: string | null;
-  onEnablePush: () => Promise<void>;
-  onDisablePush: () => Promise<void>;
+  refreshing: boolean;
+  onRefresh: () => Promise<void>;
   onOpenLetter: (letter: Letter) => void;
   onToggleFavorite: (id: string) => Promise<void>;
 }
@@ -25,19 +22,14 @@ export function LettersView({
   letters,
   boyfriendName,
   senderName,
-  pushSupported,
-  pushSubscribed,
-  pushBusy,
-  pushFeedback,
-  onEnablePush,
-  onDisablePush,
+  refreshing,
+  onRefresh,
   onOpenLetter,
   onToggleFavorite,
 }: LettersViewProps) {
   const [filter, setFilter] = useState<ArchiveFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Show all regular letters plus any Open When letters that have already been unsealed
   const readableLetters = useMemo(
     () => letters.filter((l) => l.kind === 'letter' || !l.isSealed),
     [letters],
@@ -93,11 +85,10 @@ export function LettersView({
               re-read anytime you miss us.
             </p>
 
-            {/* Unboxed Summary Strip */}
             <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#A89BB2] tabular-nums">
               <span>{readableLetters.length} saved letters</span>
               <span aria-hidden="true">·</span>
-              <span className={unreadCount > 0 ? 'text-[#FBE2A8] font-medium' : ''}>
+              <span className={unreadCount > 0 ? 'font-medium text-[#FBE2A8]' : ''}>
                 {unreadCount} unread
               </span>
               <span aria-hidden="true">·</span>
@@ -117,40 +108,26 @@ export function LettersView({
               </button>
             )}
 
-            {pushSupported && (
-              <button
-                type="button"
-                disabled={pushBusy}
-                onClick={pushSubscribed ? onDisablePush : onEnablePush}
-                className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  pushSubscribed
-                    ? 'border-[#31293C] bg-[#120F17] text-[#D6CCDE] hover:border-[#F2B866]/45'
-                    : 'border-[#F2B866]/40 bg-[#F2B866]/10 text-[#FBE2A8] hover:bg-[#F2B866]/20'
-                }`}
-              >
-                {pushSubscribed ? (
-                  <>
-                    <BellOff className="h-4 w-4 text-[#A89BB2]" aria-hidden="true" />
-                    Push Alerts On
-                  </>
-                ) : (
-                  <>
-                    <Bell className="h-4 w-4 text-[#F2B866]" aria-hidden="true" />
-                    {pushBusy ? 'Enabling...' : 'Enable Push Alerts'}
-                  </>
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={onRefresh}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#31293C] bg-[#120F17] px-4 py-2.5 text-sm font-medium text-[#D6CCDE] transition-colors hover:border-[#F2B866]/45 hover:text-[#F5EFE6] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-4 w-4 text-[#F2B866] ${refreshing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              {refreshing ? 'Checking...' : 'Check for New Letters'}
+            </button>
 
             <PWAInstallButton />
           </div>
-
-          {pushFeedback && <p className="mt-3 text-xs text-[#FBE2A8]">{pushFeedback}</p>}
         </div>
 
         <div className="overflow-hidden rounded-xl border border-[#31293C] lg:col-span-5">
           <ResilientImage
-            src="/src/assets/images/hero_fairy_lights_desk_1797453495578.jpg"
+            src={MEDIA.heroDesk}
             alt="Writing desk lit by warm fairy lights at night"
             className="h-64 w-full object-cover lg:h-full"
             fallbackTitle="Midnight Post"

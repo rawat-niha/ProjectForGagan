@@ -7,22 +7,31 @@ import { PasscodeGate } from './components/PasscodeGate';
 import { ScrapbookView } from './components/ScrapbookView';
 import { WriterDeskView } from './components/WriterDeskView';
 import { useOnlineStatus } from './hooks/usePWAInstall';
-import { usePushNotifications } from './hooks/usePushNotifications';
+import {
+  deleteLetter,
+  deleteMemory,
+  fetchSanctuaryData,
+  getAuthStatus,
+  lockSanctuary,
+  markLetterRead,
+  toggleLetterFavorite,
+  unsealOpenWhenEnvelope,
+} from './services/sanctuaryApi';
 import type { AuthStatus, Letter, Memory } from './types';
 
 type ActiveView = 'letters' | 'open_when' | 'scrapbook' | 'write';
 
-const OFFLINE_LETTERS_KEY = 'midnight_post_letters_backup_v1';
-const OFFLINE_MEMORIES_KEY = 'midnight_post_memories_backup_v1';
+const OFFLINE_LETTERS_KEY = 'midnight_post_letters_backup_v2';
+const OFFLINE_MEMORIES_KEY = 'midnight_post_memories_backup_v2';
 
 export default function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
 
   const [activeView, setActiveView] = useState<ActiveView>('letters');
-  const [writerInitialTab, setWriterInitialTab] = useState<'compose' | 'memory' | 'settings'>(
-    'compose',
-  );
+  const [writerInitialTab, setWriterInitialTab] = useState<
+    'compose' | 'memory' | 'settings' | 'setup'
+  >('compose');
 
   const [letters, setLetters] = useState<Letter[]>([]);
   const [memories, setMemories] = useState<Memory[]>([]);
@@ -30,25 +39,24 @@ export default function App() {
   const [activeLetterId, setActiveLetterId] = useState<string | null>(null);
 
   const isOnline = useOnlineStatus();
-  const push = usePushNotifications(Boolean(authStatus?.unlocked));
 
-  const fetchAuthStatus = useCallback(async () => {
+  const refreshAuth = useCallback(async () => {
     try {
-      const resp = await fetch('/api/auth/status', { credentials: 'include' });
-      if (!resp.ok) throw new Error('Status check failed');
-      const data = (await resp.json()) as AuthStatus;
-      setAuthStatus(data);
-      return data;
+      const status = await getAuthStatus();
+      setAuthStatus(status);
+      return status;
     } catch {
-      setAuthStatus({
+      const fallback: AuthStatus = {
         unlocked: false,
         isWriter: false,
         sharedCustomized: false,
         writerCustomized: false,
         senderName: 'Your Girlfriend',
         boyfriendName: 'My Love',
-      });
-      return null;
+        connectedToGoogleDoc: false,
+      };
+      setAuthStatus(fallback);
+      return fallback;
     } finally {
       setLoadingAuth(false);
     }
@@ -57,32 +65,18 @@ export default function App() {
   const fetchContent = useCallback(async () => {
     setLoadingData(true);
     try {
-      const [lettersResp, memoriesResp] = await Promise.all([
-        fetch('/api/letters', { credentials: 'include' }),
-        fetch('/api/memories', { credentials: 'include' }),
-      ]);
+      const data = await fetchSanctuaryData();
+      setLetters(data.letters);
+      setMemories(data.memories);
+      setAuthStatus(data.status);
 
-      if (lettersResp.ok) {
-        const lData = (await lettersResp.json()) as { letters: Letter[] };
-        setLetters(lData.letters);
-        try {
-          localStorage.setItem(OFFLINE_LETTERS_KEY, JSON.stringify(lData.letters));
-        } catch {
-          // Ignore storage quota errors
-        }
-      }
-
-      if (memoriesResp.ok) {
-        const mData = (await memoriesResp.json()) as { memories: Memory[] };
-        setMemories(mData.memories);
-        try {
-          localStorage.setItem(OFFLINE_MEMORIES_KEY, JSON.stringify(mData.memories));
-        } catch {
-          // Ignore storage quota errors
-        }
+      try {
+        localStorage.setItem(OFFLINE_LETTERS_KEY, JSON.stringify(data.letters));
+        localStorage.setItem(OFFLINE_MEMORIES_KEY, JSON.stringify(data.memories));
+      } catch {
+        // Ignore storage quota errors
       }
     } catch {
-      // Offline fallback to cached letters & memories
       try {
         const cachedLetters = localStorage.getItem(OFFLINE_LETTERS_KEY);
         const cachedMemories = localStorage.getItem(OFFLINE_MEMORIES_KEY);
@@ -97,14 +91,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    fetchAuthStatus().then((status) => {
-      if (status?.unlocked) {
+    refreshAuth().then((status) => {
+      if (status.unlocked) {
         fetchContent();
       }
     });
-  }, [fetchAuthStatus, fetchContent]);
+  }, [refreshAuth, fetchContent]);
 
-  // Support deep link from email or push notification (?letter=...)
   useEffect(() => {
     if (!authStatus?.unlocked || letters.length === 0) return;
     const params = new URLSearchParams(window.location.search);
@@ -123,17 +116,23 @@ export default function App() {
   }, [authStatus?.unlocked, letters]);
 
   const handleUnlocked = async () => {
-    await fetchAuthStatus();
+    await refreshAuth();
     await fetchContent();
   };
 
   const handleLock = async () => {
-    await fetch('/api/auth/lock', { method: 'POST', credentials: 'include' });
+    await lockSanctuary();
+    try {
+      localStorage.removeItem(OFFLINE_LETTERS_KEY);
+      localStorage.removeItem(OFFLINE_MEMORIES_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     setLetters([]);
     setMemories([]);
     setActiveLetterId(null);
     setActiveView('letters');
-    await fetchAuthStatus();
+    await refreshAuth();
   };
 
   const handleOpenLetter = async (letter: Letter) => {
@@ -145,10 +144,7 @@ export default function App() {
         ),
       );
       try {
-        await fetch(`/api/letters/${encodeURIComponent(letter.id)}/read`, {
-          method: 'POST',
-          credentials: 'include',
-        });
+        await markLetterRead(letter.id);
       } catch {
         // Keep optimistic state when offline
       }
@@ -160,13 +156,9 @@ export default function App() {
       prev.map((l) => (l.id === id ? { ...l, isFavorited: !l.isFavorited } : l)),
     );
     try {
-      const resp = await fetch(`/api/letters/${encodeURIComponent(id)}/favorite`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (resp.ok) {
-        const data = (await resp.json()) as { letter: Letter };
-        setLetters((prev) => prev.map((l) => (l.id === id ? data.letter : l)));
+      const updated = await toggleLetterFavorite(id);
+      if (updated) {
+        setLetters((prev) => prev.map((l) => (l.id === id ? updated : l)));
       }
     } catch {
       // Offline optimistic state
@@ -174,36 +166,22 @@ export default function App() {
   };
 
   const handleUnsealEnvelope = async (id: string) => {
-    const resp = await fetch(`/api/letters/${encodeURIComponent(id)}/unseal`, {
-      method: 'POST',
-      credentials: 'include',
-    });
-    if (resp.ok) {
-      const data = (await resp.json()) as { letter: Letter };
-      setLetters((prev) => prev.map((l) => (l.id === id ? data.letter : l)));
-      setActiveLetterId(data.letter.id);
+    const updated = await unsealOpenWhenEnvelope(id);
+    if (updated) {
+      setLetters((prev) => prev.map((l) => (l.id === id ? updated : l)));
+      setActiveLetterId(updated.id);
     }
   };
 
   const handleDeleteLetter = async (id: string) => {
-    const resp = await fetch(`/api/letters/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    });
-    if (resp.ok) {
-      setLetters((prev) => prev.filter((l) => l.id !== id));
-      setActiveLetterId(null);
-    }
+    await deleteLetter(id);
+    setLetters((prev) => prev.filter((l) => l.id !== id));
+    setActiveLetterId(null);
   };
 
   const handleDeleteMemory = async (id: string) => {
-    const resp = await fetch(`/api/memories/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    });
-    if (resp.ok) {
-      setMemories((prev) => prev.filter((m) => m.id !== id));
-    }
+    await deleteMemory(id);
+    setMemories((prev) => prev.filter((m) => m.id !== id));
   };
 
   const readableArchive = useMemo(
@@ -216,8 +194,7 @@ export default function App() {
     [readableArchive, activeLetterId],
   );
 
-  const activeLetter =
-    activeLetterIndex >= 0 ? readableArchive[activeLetterIndex] : null;
+  const activeLetter = activeLetterIndex >= 0 ? readableArchive[activeLetterIndex] : null;
 
   if (loadingAuth) {
     return (
@@ -242,7 +219,6 @@ export default function App() {
       {/* Strict 3-Zone Top Bar Contract */}
       <header className="border-b border-[#31293C] bg-[#120F17]/95">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
-          {/* Zone 1: Single text element wordmark */}
           <button
             type="button"
             onClick={() => setActiveView('letters')}
@@ -251,7 +227,6 @@ export default function App() {
             Midnight Post
           </button>
 
-          {/* Zone 2: Concise single-line nav links */}
           <nav
             aria-label="Primary"
             className="hidden items-center gap-7 text-sm font-medium md:flex"
@@ -282,7 +257,6 @@ export default function App() {
             ))}
           </nav>
 
-          {/* Zone 3: Single primary action */}
           <div className="shrink-0">
             <button
               type="button"
@@ -295,7 +269,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Mobile navigation row */}
         <nav
           aria-label="Mobile Navigation"
           className="flex items-center justify-around border-t border-[#31293C] px-4 py-2.5 text-xs font-medium md:hidden"
@@ -335,12 +308,8 @@ export default function App() {
             letters={letters}
             boyfriendName={authStatus.boyfriendName}
             senderName={authStatus.senderName}
-            pushSupported={push.supported}
-            pushSubscribed={push.subscribed}
-            pushBusy={push.busy}
-            pushFeedback={push.feedback}
-            onEnablePush={push.enablePush}
-            onDisablePush={push.disablePush}
+            refreshing={loadingData}
+            onRefresh={fetchContent}
             onOpenLetter={handleOpenLetter}
             onToggleFavorite={handleToggleFavorite}
           />
@@ -366,7 +335,7 @@ export default function App() {
             writerCustomized={authStatus.writerCustomized}
             initialSubTab={writerInitialTab}
             onWriterUnlocked={async () => {
-              await fetchAuthStatus();
+              await refreshAuth();
             }}
             onLetterPublished={(newLetter) => {
               setLetters((prev) => [newLetter, ...prev]);
@@ -375,7 +344,11 @@ export default function App() {
               setMemories((prev) => [newMem, ...prev]);
             }}
             onSettingsUpdated={async () => {
-              await fetchAuthStatus();
+              await refreshAuth();
+            }}
+            onReconnected={async () => {
+              await refreshAuth();
+              await fetchContent();
             }}
           />
         )}

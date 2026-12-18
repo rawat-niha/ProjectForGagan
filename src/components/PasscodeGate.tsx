@@ -1,5 +1,7 @@
 import { Eye, EyeOff, Lock } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { MEDIA } from '../assets/media';
+import { unlockSanctuary } from '../services/sanctuaryApi';
 import { ResilientImage } from './ResilientImage';
 
 interface PasscodeGateProps {
@@ -25,22 +27,10 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
     setError(null);
 
     try {
-      const resp = await fetch('/api/auth/unlock', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ passcode }),
-      });
-
-      const data = (await resp.json()) as { error?: string; unlocked?: boolean };
-      if (!resp.ok || !data.unlocked) {
-        setError(data.error || 'That passcode did not match.');
-        return;
-      }
-
+      await unlockSanctuary(passcode);
       await onUnlocked();
-    } catch {
-      setError('Could not reach the server. Please try again.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'That passcode did not match.');
     } finally {
       setSubmitting(false);
     }
@@ -48,7 +38,6 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center px-6 py-12">
-      {/* Subtle warm fairy-light strand SVG at top */}
       <svg
         className="pointer-events-none absolute top-0 left-0 h-28 w-full opacity-80"
         viewBox="0 0 1200 120"
@@ -75,7 +64,7 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
       <div className="grid w-full max-w-4xl overflow-hidden rounded-2xl border border-[#31293C] bg-[#1B1622] shadow-2xl md:grid-cols-2">
         <div className="relative hidden min-h-[420px] md:block">
           <ResilientImage
-            src="/src/assets/images/hero_fairy_lights_desk_1797453495578.jpg"
+            src={MEDIA.heroDesk}
             alt="Cozy wooden desk illuminated by warm evening fairy lights"
             className="h-full w-full object-cover"
             fallbackTitle="Midnight Post"
@@ -99,8 +88,9 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
             Midnight Post
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[#A89BB2]">
-            Welcome home, {boyfriendName}. Enter our shared passcode to read your letters and
-            memories.
+            {boyfriendName
+              ? `Welcome home, ${boyfriendName}. Enter our shared passcode to read your letters and memories.`
+              : 'Welcome home. Enter our shared passcode to read your letters and memories.'}
           </p>
 
           <form onSubmit={handleSubmit} className="mt-7 space-y-4">
@@ -148,7 +138,7 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
             <p className="mt-6 border-t border-[#31293C] pt-4 text-xs leading-relaxed text-[#A89BB2]">
               First visit? The starter passcode is{' '}
               <span className="font-medium text-[#FBE2A8]">starlight</span>. You can change it
-              anytime inside Write → Settings.
+              anytime inside Write → Passcode &amp; Alerts.
             </p>
           )}
         </div>

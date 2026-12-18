@@ -1,10 +1,13 @@
 import {
   BellRing,
   Camera,
+  Check,
   CheckCircle2,
+  Copy,
   Eye,
   EyeOff,
   Feather,
+  FileText,
   ImagePlus,
   KeyRound,
   Mail,
@@ -12,7 +15,19 @@ import {
   Settings,
 } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import type { Letter, Memory, NotificationDelivery, SettingsSummary } from '../types';
+import appsScriptCode from '../../google-apps-script/Code.gs?raw';
+import { DEFAULT_APPS_SCRIPT_URL, getAppsScriptUrl, setCustomAppsScriptUrl } from '../config';
+import {
+  addMemory,
+  getWriterSettings,
+  isConnectedToGoogleDoc,
+  publishLetter,
+  sendEmailAlert,
+  testAppsScriptConnection,
+  unlockWriterDesk,
+  updateWriterSettings,
+} from '../services/sanctuaryApi';
+import type { EmailDeliveryResult, Letter, Memory, SettingsSummary } from '../types';
 import { compressImageFile } from '../utils/imageResize';
 import { estimateReadMinutes } from './LetterReaderModal';
 import { ResilientImage } from './ResilientImage';
@@ -20,11 +35,12 @@ import { ResilientImage } from './ResilientImage';
 interface WriterDeskViewProps {
   isWriter: boolean;
   writerCustomized: boolean;
-  initialSubTab?: 'compose' | 'memory' | 'settings';
+  initialSubTab?: 'compose' | 'memory' | 'settings' | 'setup';
   onWriterUnlocked: () => Promise<void>;
   onLetterPublished: (letter: Letter) => void;
   onMemoryAdded: (memory: Memory) => void;
   onSettingsUpdated: () => Promise<void>;
+  onReconnected: () => Promise<void>;
 }
 
 const OPEN_WHEN_SUGGESTIONS = [
@@ -42,8 +58,9 @@ export function WriterDeskView({
   onLetterPublished,
   onMemoryAdded,
   onSettingsUpdated,
+  onReconnected,
 }: WriterDeskViewProps) {
-  const [subTab, setSubTab] = useState<'compose' | 'memory' | 'settings'>(initialSubTab);
+  const [subTab, setSubTab] = useState<'compose' | 'memory' | 'settings' | 'setup'>(initialSubTab);
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -67,7 +84,7 @@ export function WriterDeskView({
   const [composeError, setComposeError] = useState<string | null>(null);
   const [deliveryNotice, setDeliveryNotice] = useState<{
     message: string;
-    delivery: NotificationDelivery | null;
+    emailResult: EmailDeliveryResult;
   } | null>(null);
 
   // Memory upload state
@@ -92,13 +109,20 @@ export function WriterDeskView({
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [testingNotify, setTestingNotify] = useState(false);
-  const [testResult, setTestResult] = useState<NotificationDelivery | null>(null);
+  const [testResult, setTestResult] = useState<EmailDeliveryResult | null>(null);
+
+  // Google Doc Setup state
+  const [scriptUrlInput, setScriptUrlInput] = useState(() => getAppsScriptUrl());
+  const [testingConnection, setTestingConnection] = useState(false);
+  const [connectionFeedback, setConnectionFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const loadSettings = async () => {
     try {
-      const resp = await fetch('/api/settings', { credentials: 'include' });
-      if (!resp.ok) return;
-      const data = (await resp.json()) as SettingsSummary;
+      const data = await getWriterSettings();
       setSettings(data);
       setSenderName(data.senderName);
       setBoyfriendName(data.boyfriendName);
@@ -123,21 +147,11 @@ export function WriterDeskView({
     setUnlockingPin(true);
     setPinError(null);
     try {
-      const resp = await fetch('/api/auth/writer-unlock', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ pin: pinInput }),
-      });
-      const data = (await resp.json()) as { error?: string; isWriter?: boolean };
-      if (!resp.ok || !data.isWriter) {
-        setPinError(data.error || 'Incorrect Writer PIN.');
-        return;
-      }
+      await unlockWriterDesk(pinInput);
       setPinInput('');
       await onWriterUnlocked();
-    } catch {
-      setPinError('Could not verify Writer PIN.');
+    } catch (err: unknown) {
+      setPinError(err instanceof Error ? err.message : 'Incorrect Writer PIN.');
     } finally {
       setUnlockingPin(false);
     }
@@ -147,7 +161,7 @@ export function WriterDeskView({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file);
+      const dataUrl = await compressImageFile(file, 900);
       setLetterImage(dataUrl);
     } catch (err: unknown) {
       setComposeError(err instanceof Error ? err.message : 'Could not load photo.');
@@ -158,7 +172,7 @@ export function WriterDeskView({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file);
+      const dataUrl = await compressImageFile(file, 900);
       setMemImage(dataUrl);
       setMemError(null);
     } catch (err: unknown) {
@@ -182,31 +196,17 @@ export function WriterDeskView({
 
     setPublishing(true);
     try {
-      const resp = await fetch('/api/letters', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          title,
-          body,
-          signOff,
-          kind,
-          openWhenPrompt: kind === 'open_when' ? openWhenPrompt : null,
-          imageUrl: letterImage,
-          sendNotifications,
-        }),
+      const res = await publishLetter({
+        title,
+        body,
+        signOff,
+        kind,
+        openWhenPrompt: kind === 'open_when' ? openWhenPrompt : null,
+        imageUrl: letterImage,
+        sendNotifications,
       });
-      const data = (await resp.json()) as {
-        error?: string;
-        letter?: Letter;
-        delivery?: NotificationDelivery | null;
-      };
-      if (!resp.ok || !data.letter) {
-        setComposeError(data.error || 'Could not publish letter.');
-        return;
-      }
 
-      onLetterPublished(data.letter);
+      onLetterPublished(res.letter);
       setTitle('');
       setBody('');
       setOpenWhenPrompt('');
@@ -216,11 +216,10 @@ export function WriterDeskView({
           kind === 'open_when'
             ? 'Sealed "Open When" envelope added to the shelf.'
             : 'Letter posted to his permanent archive.',
-        delivery: data.delivery ?? null,
+        emailResult: res.emailResult,
       });
-      loadSettings();
-    } catch {
-      setComposeError('Network error while publishing.');
+    } catch (err: unknown) {
+      setComposeError(err instanceof Error ? err.message : 'Could not publish letter.');
     } finally {
       setPublishing(false);
     }
@@ -238,30 +237,20 @@ export function WriterDeskView({
 
     setSavingMem(true);
     try {
-      const resp = await fetch('/api/memories', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          title: memTitle,
-          caption: memCaption,
-          memoryDate: memDate,
-          imageUrl: memImage,
-        }),
+      const memory = await addMemory({
+        title: memTitle,
+        caption: memCaption,
+        memoryDate: memDate,
+        imageUrl: memImage,
       });
-      const data = (await resp.json()) as { error?: string; memory?: Memory };
-      if (!resp.ok || !data.memory) {
-        setMemError(data.error || 'Could not save memory.');
-        return;
-      }
 
-      onMemoryAdded(data.memory);
+      onMemoryAdded(memory);
       setMemTitle('');
       setMemCaption('');
       setMemImage('');
       setMemNotice('Added to your shared Scrapbook.');
-    } catch {
-      setMemError('Could not save memory.');
+    } catch (err: unknown) {
+      setMemError(err instanceof Error ? err.message : 'Could not save memory.');
     } finally {
       setSavingMem(false);
     }
@@ -271,54 +260,87 @@ export function WriterDeskView({
     e.preventDefault();
     setSettingsError(null);
     setSettingsNotice(null);
-    setSavingSettings(true);
 
+    if (newSharedPasscode.trim() && newSharedPasscode.trim().length < 4) {
+      setSettingsError('Shared passcode must be at least 4 characters.');
+      return;
+    }
+    if (newWriterPin.trim() && newWriterPin.trim().length < 4) {
+      setSettingsError('Writer PIN must be at least 4 characters.');
+      return;
+    }
+
+    setSavingSettings(true);
     try {
-      const resp = await fetch('/api/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          senderName,
-          boyfriendName,
-          boyfriendEmail,
-          newSharedPasscode: newSharedPasscode.trim() || undefined,
-          newWriterPin: newWriterPin.trim() || undefined,
-        }),
+      await updateWriterSettings({
+        senderName,
+        boyfriendName,
+        boyfriendEmail,
+        newSharedPasscode: newSharedPasscode.trim() || undefined,
+        newWriterPin: newWriterPin.trim() || undefined,
       });
-      const data = (await resp.json()) as { error?: string; saved?: boolean };
-      if (!resp.ok || !data.saved) {
-        setSettingsError(data.error || 'Could not save settings.');
-        return;
-      }
 
       setNewSharedPasscode('');
       setNewWriterPin('');
       setSettingsNotice('Settings and security passcodes updated.');
       await loadSettings();
       await onSettingsUpdated();
-    } catch {
-      setSettingsError('Failed to save settings.');
+    } catch (err: unknown) {
+      setSettingsError(err instanceof Error ? err.message : 'Failed to save settings.');
     } finally {
       setSavingSettings(false);
     }
   };
 
-  const handleTestNotification = async () => {
+  const handleEmailAction = async (mode: 'notifyLatest' | 'testEmail') => {
     setTestingNotify(true);
     setTestResult(null);
     try {
-      const resp = await fetch('/api/notifications/test', {
-        method: 'POST',
-        credentials: 'include',
+      const result = await sendEmailAlert(mode);
+      setTestResult(result);
+    } catch (err: unknown) {
+      setTestResult({
+        sent: false,
+        detail: err instanceof Error ? err.message : 'Could not send email.',
       });
-      const data = (await resp.json()) as { delivery?: NotificationDelivery };
-      if (data.delivery) {
-        setTestResult(data.delivery);
-      }
-      loadSettings();
     } finally {
       setTestingNotify(false);
+    }
+  };
+
+  const handleConnectScript = async (e: FormEvent) => {
+    e.preventDefault();
+    setTestingConnection(true);
+    setConnectionFeedback(null);
+    try {
+      const result = await testAppsScriptConnection(scriptUrlInput);
+      setConnectionFeedback(result);
+      if (result.ok) {
+        setCustomAppsScriptUrl(scriptUrlInput.trim());
+        await onReconnected();
+      }
+    } finally {
+      setTestingConnection(false);
+    }
+  };
+
+  const handleDisconnectScript = async () => {
+    setCustomAppsScriptUrl('');
+    setScriptUrlInput('');
+    setConnectionFeedback({
+      ok: true,
+      message: 'Switched back to local browser preview mode.',
+    });
+    await onReconnected();
+  };
+
+  const handleCopyAppsScript = async () => {
+    try {
+      await navigator.clipboard.writeText(appsScriptCode);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2500);
+    } catch {
+      // Fallback handled by manual select inside textarea
     }
   };
 
@@ -333,8 +355,8 @@ export function WriterDeskView({
           Enter Writer PIN
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-[#A89BB2]">
-          This area lets you post new letters, upload scrapbook photos, send alerts, and change the
-          shared secret passcode anytime.
+          This area lets you write letters to your private Google Doc, add scrapbook memories,
+          send email alerts, and change the shared passcode anytime.
         </p>
 
         <form onSubmit={handlePinUnlock} className="mt-6 space-y-4">
@@ -375,73 +397,81 @@ export function WriterDeskView({
           <p className="mt-5 border-t border-[#31293C] pt-4 text-xs text-[#A89BB2]">
             First time here? Default Writer PIN is{' '}
             <span className="font-medium text-[#FBE2A8]">2468</span>. You can change it inside
-            Settings.
+            Passcode &amp; Alerts.
           </p>
         )}
       </div>
     );
   }
 
+  const connected = isConnectedToGoogleDoc();
+
   return (
     <div className="space-y-8">
-      <section className="flex flex-col justify-between gap-4 border-b border-[#31293C] pb-6 md:flex-row md:items-end">
+      <section className="flex flex-col justify-between gap-4 border-b border-[#31293C] pb-6 lg:flex-row lg:items-end">
         <div>
-          <p className="text-xs tracking-wider text-[#F2B866]">Writer Desk</p>
+          <p className="text-xs tracking-wider text-[#F2B866]">
+            Writer Desk · {connected ? 'Connected to Private Google Doc' : 'Browser Preview Mode'}
+          </p>
           <h1 className="mt-2 font-display text-3xl font-medium tracking-tight text-[#F5EFE6]">
             Write, Seal &amp; Manage
           </h1>
           <p className="mt-1.5 text-sm text-[#A89BB2]">
-            Post letters anytime, add scrapbook memories, or update passcodes and notification
-            preferences.
+            Post letters to your private Google Doc, add scrapbook photos, or manage passcodes and
+            free GitHub Pages hosting.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 self-start rounded-lg border border-[#31293C] bg-[#1B1622] p-1">
-          <button
-            type="button"
-            onClick={() => setSubTab('compose')}
-            className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              subTab === 'compose'
-                ? 'bg-[#221C2B] text-[#FBE2A8]'
-                : 'text-[#A89BB2] hover:text-[#F5EFE6]'
-            }`}
-          >
-            <Feather className="h-3.5 w-3.5" aria-hidden="true" />
-            Write Letter
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('memory')}
-            className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              subTab === 'memory'
-                ? 'bg-[#221C2B] text-[#FBE2A8]'
-                : 'text-[#A89BB2] hover:text-[#F5EFE6]'
-            }`}
-          >
-            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-            Add Memory
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('settings')}
-            className={`inline-flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              subTab === 'settings'
-                ? 'bg-[#221C2B] text-[#FBE2A8]'
-                : 'text-[#A89BB2] hover:text-[#F5EFE6]'
-            }`}
-          >
-            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-            Passcode &amp; Alerts
-          </button>
+        <div className="flex flex-wrap items-center gap-1 self-start rounded-lg border border-[#31293C] bg-[#1B1622] p-1">
+          {(
+            [
+              { id: 'compose', label: 'Write Letter', icon: Feather },
+              { id: 'memory', label: 'Add Memory', icon: Camera },
+              { id: 'settings', label: 'Passcode & Alerts', icon: Settings },
+              { id: 'setup', label: 'Google Doc Setup', icon: FileText },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSubTab(tab.id)}
+                className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  subTab === tab.id
+                    ? 'bg-[#221C2B] text-[#FBE2A8]'
+                    : 'text-[#A89BB2] hover:text-[#F5EFE6]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
       </section>
+
+      {!connected && subTab !== 'setup' && (
+        <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#F2B866]/35 bg-[#221C2B] p-4 sm:flex-row sm:items-center">
+          <p className="text-xs leading-relaxed text-[#D6CCDE]">
+            Currently running in local browser preview mode. Connect your private Google Doc when
+            ready so letters sync across devices and trigger free Gmail alerts.
+          </p>
+          <button
+            type="button"
+            onClick={() => setSubTab('setup')}
+            className="rounded-lg bg-[#F2B866] px-4 py-2 text-xs font-semibold text-[#120F17] hover:bg-[#FBE2A8] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Connect Google Doc
+          </button>
+        </div>
+      )}
 
       {subTab === 'compose' && (
         <form
           onSubmit={handlePublishLetter}
           className="mx-auto max-w-3xl space-y-6 rounded-2xl border border-[#31293C] bg-[#1B1622] p-6 sm:p-8"
         >
-          {/* Letter Type Switcher */}
           <div>
             <span className="block text-xs font-medium text-[#D6CCDE]">Letter Format</span>
             <div className="mt-2 grid grid-cols-2 gap-3">
@@ -600,11 +630,14 @@ export function WriterDeskView({
             />
             <div>
               <div className="text-sm font-medium text-[#F5EFE6]">
-                Send push &amp; email notification right away
+                Send Gmail alert right away
               </div>
               <div className="mt-0.5 text-xs text-[#A89BB2]">
-                Alerts his subscribed devices via Web Push and sends an email to{' '}
-                {settings?.boyfriendEmail ? settings.boyfriendEmail : 'the address set in Passcode & Alerts'}.
+                Sends a free email notification via your Google account to{' '}
+                {settings?.boyfriendEmail
+                  ? settings.boyfriendEmail
+                  : 'the address set in Passcode & Alerts'}
+                .
               </div>
             </div>
           </label>
@@ -621,12 +654,7 @@ export function WriterDeskView({
                 <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{deliveryNotice.message}</span>
               </div>
-              {deliveryNotice.delivery && (
-                <div className="mt-2 space-y-1 text-xs text-[#D6CCDE]">
-                  <p>Push: {deliveryNotice.delivery.push.detail}</p>
-                  <p>Email: {deliveryNotice.delivery.email.detail}</p>
-                </div>
-              )}
+              <p className="mt-2 text-xs text-[#D6CCDE]">{deliveryNotice.emailResult.detail}</p>
             </div>
           )}
 
@@ -666,7 +694,7 @@ export function WriterDeskView({
                   <ImagePlus className="mb-2 h-6 w-6 text-[#F2B866]" aria-hidden="true" />
                   <span className="text-sm text-[#D6CCDE]">Choose a photo from your device</span>
                   <span className="mt-1 text-xs text-[#A89BB2]">
-                    Automatically resized for cozy, fast loading
+                    Saved privately in your Google Drive vault
                   </span>
                 </>
               )}
@@ -848,64 +876,197 @@ export function WriterDeskView({
           </form>
 
           <div className="space-y-6 lg:col-span-5">
-            {/* Notification Status & Test */}
-            <div className="rounded-2xl border border-[#31293C] bg-[#1B1622] p-6">
-              <h3 className="font-display text-lg font-medium text-[#F5EFE6]">
-                Notification Delivery
-              </h3>
-              <dl className="mt-4 space-y-3 text-xs">
-                <div className="flex items-center justify-between border-b border-[#31293C] pb-2.5">
-                  <dt className="text-[#A89BB2]">Push devices subscribed</dt>
-                  <dd className="font-medium text-[#F5EFE6] tabular-nums">
-                    {settings?.pushSubscriberCount ?? 0}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between border-b border-[#31293C] pb-2.5">
-                  <dt className="text-[#A89BB2]">Email delivery</dt>
-                  <dd className="font-medium text-[#FBE2A8]">
-                    {settings?.emailConfigured ? settings.emailProvider : 'Needs host env keys'}
-                  </dd>
-                </div>
-              </dl>
-
-              <button
-                type="button"
-                disabled={testingNotify}
-                onClick={handleTestNotification}
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#F2B866]/40 bg-[#F2B866]/10 px-4 py-2.5 text-xs font-medium text-[#FBE2A8] hover:bg-[#F2B866]/20 cursor-pointer"
-              >
-                <BellRing className="h-4 w-4" aria-hidden="true" />
-                {testingNotify ? 'Sending test...' : 'Send Test Push & Email'}
-              </button>
-
-              {testResult && (
-                <div className="mt-4 space-y-1 rounded-lg border border-[#31293C] bg-[#120F17] p-3 text-xs text-[#D6CCDE]">
-                  <p>Push: {testResult.push.detail}</p>
-                  <p>Email: {testResult.email.detail}</p>
-                </div>
-              )}
-            </div>
-
-            {/* Free Hosting Reference */}
             <div className="rounded-2xl border border-[#31293C] bg-[#1B1622] p-6">
               <div className="flex items-center gap-2 text-xs text-[#F2B866]">
                 <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Free Hosting &amp; Email Guide</span>
+                <span>Free Gmail Alerts</span>
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-[#A89BB2]">
-                GitHub Pages only serves static sites, so host this GitHub repo completely for free
-                on <strong className="text-[#F5EFE6]">Render (Free Web Service)</strong> or{' '}
-                <strong className="text-[#F5EFE6]">Vercel + Turso (Free Cloud SQLite)</strong> so
-                letters stay saved permanently and server-side emails &amp; push alerts run safely.
+              <h3 className="mt-2 font-display text-lg font-medium text-[#F5EFE6]">
+                Send an Email Notification
+              </h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#A89BB2]">
+                If you typed a letter directly inside your Google Doc on your phone, tap below to
+                notify him right away.
               </p>
-              <p className="mt-2 text-xs leading-relaxed text-[#A89BB2]">
-                For free emails, add a <strong className="text-[#F5EFE6]">Gmail App Password</strong>{' '}
-                (<code className="text-[#FBE2A8]">GMAIL_USER</code> /{' '}
-                <code className="text-[#FBE2A8]">GMAIL_APP_PASSWORD</code>),{' '}
-                <strong className="text-[#F5EFE6]">Brevo</strong> (300/day free), or{' '}
-                <strong className="text-[#F5EFE6]">Resend</strong> (100/day free) in your host
-                environment variables.
+
+              <div className="mt-5 space-y-2.5">
+                <button
+                  type="button"
+                  disabled={testingNotify}
+                  onClick={() => handleEmailAction('notifyLatest')}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#F2B866] px-4 py-2.5 text-xs font-semibold text-[#120F17] hover:bg-[#FBE2A8] cursor-pointer disabled:opacity-60"
+                >
+                  <BellRing className="h-4 w-4" aria-hidden="true" />
+                  {testingNotify ? 'Sending...' : 'Notify About Latest Google Doc Letter'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={testingNotify}
+                  onClick={() => handleEmailAction('testEmail')}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#31293C] bg-[#120F17] px-4 py-2.5 text-xs font-medium text-[#D6CCDE] hover:border-[#F2B866]/45 cursor-pointer disabled:opacity-60"
+                >
+                  Send Test Email
+                </button>
+              </div>
+
+              {testResult && (
+                <div className="mt-4 rounded-lg border border-[#31293C] bg-[#120F17] p-3 text-xs text-[#D6CCDE]">
+                  {testResult.detail}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'setup' && (
+        <div className="grid gap-8 lg:grid-cols-12">
+          <div className="space-y-6 rounded-2xl border border-[#31293C] bg-[#1B1622] p-6 sm:p-8 lg:col-span-7">
+            <div>
+              <h2 className="font-display text-xl font-medium text-[#F5EFE6]">
+                Private Google Drive Folder Setup
+              </h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#A89BB2]">
+                Your letters Google Doc, uploaded photos, and private passcode/settings vault all
+                stay neatly inside your designated private Google Drive folder—never checked into
+                GitHub and never published to the public web.
               </p>
+            </div>
+
+            <ol className="space-y-3 text-xs leading-relaxed text-[#D6CCDE]">
+              <li>
+                <strong className="text-[#FBE2A8]">1. Open script.google.com</strong> → New
+                project → paste the script below (it is already pointed at your private Google Drive
+                folder and will automatically create{' '}
+                <code className="text-[#FBE2A8]">Midnight Post — Letters</code>,{' '}
+                <code className="text-[#FBE2A8]">midnight-post-vault.json</code>, and a{' '}
+                <code className="text-[#FBE2A8]">Photos/</code> subfolder inside it).
+              </li>
+              <li>
+                <strong className="text-[#FBE2A8]">2. Deploy as Web App</strong> (Deploy → New
+                deployment → Web app → Execute as: <strong>Me</strong> → Who has access:{' '}
+                <strong>Anyone</strong>). Authorize Google Docs, Drive, and Gmail when prompted.
+              </li>
+              <li>
+                <strong className="text-[#FBE2A8]">3. Host free on GitHub Pages:</strong> Copy the{' '}
+                <code className="text-[#FBE2A8]">/exec</code> Web App URL, add it as a GitHub
+                Repository Variable named <code className="text-[#FBE2A8]">VITE_APPS_SCRIPT_URL</code>{' '}
+                (Settings → Secrets and variables → Actions → Variables), and set GitHub Pages
+                source to <strong>GitHub Actions</strong>.
+              </li>
+            </ol>
+
+            <div className="space-y-2 border-t border-[#31293C] pt-5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-[#D6CCDE]">
+                  Google Apps Script (Code.gs)
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyAppsScript}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#F2B866]/40 bg-[#F2B866]/10 px-3 py-1.5 text-xs font-medium text-[#FBE2A8] hover:bg-[#F2B866]/20 cursor-pointer"
+                >
+                  {copiedCode ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      Copy Script
+                    </>
+                  )}
+                </button>
+              </div>
+              <textarea
+                readOnly
+                rows={8}
+                value={appsScriptCode}
+                aria-label="Google Apps Script code"
+                className="w-full rounded-lg border border-[#31293C] bg-[#120F17] p-3 font-mono text-[11px] leading-relaxed text-[#A89BB2] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-6 lg:col-span-5">
+            <form
+              onSubmit={handleConnectScript}
+              className="space-y-4 rounded-2xl border border-[#31293C] bg-[#1B1622] p-6"
+            >
+              <h3 className="font-display text-lg font-medium text-[#F5EFE6]">
+                Test &amp; Connect Web App URL
+              </h3>
+              <p className="text-xs leading-relaxed text-[#A89BB2]">
+                Paste your <code className="text-[#FBE2A8]">/exec</code> URL here to test it right
+                now in this browser.
+              </p>
+
+              <input
+                type="url"
+                value={scriptUrlInput}
+                onChange={(e) => setScriptUrlInput(e.target.value)}
+                placeholder="https://script.google.com/macros/s/.../exec"
+                disabled={Boolean(DEFAULT_APPS_SCRIPT_URL)}
+                className="w-full rounded-lg border border-[#31293C] bg-[#120F17] px-3.5 py-2.5 text-xs text-[#F5EFE6] placeholder-[#6F647B] focus:border-[#F2B866] focus:outline-none disabled:opacity-60"
+              />
+
+              {DEFAULT_APPS_SCRIPT_URL && (
+                <p className="text-xs text-[#FBE2A8]">
+                  Connected via build variable <code>VITE_APPS_SCRIPT_URL</code>.
+                </p>
+              )}
+
+              {connectionFeedback && (
+                <p
+                  className={`text-xs ${
+                    connectionFeedback.ok ? 'text-[#FBE2A8]' : 'text-[#F48C8C]'
+                  }`}
+                >
+                  {connectionFeedback.message}
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                {!DEFAULT_APPS_SCRIPT_URL && (
+                  <button
+                    type="submit"
+                    disabled={testingConnection}
+                    className="rounded-lg bg-[#F2B866] px-4 py-2 text-xs font-semibold text-[#120F17] hover:bg-[#FBE2A8] disabled:opacity-60 cursor-pointer"
+                  >
+                    {testingConnection ? 'Testing...' : 'Test & Connect'}
+                  </button>
+                )}
+
+                {!DEFAULT_APPS_SCRIPT_URL && connected && (
+                  <button
+                    type="button"
+                    onClick={handleDisconnectScript}
+                    className="rounded-lg border border-[#31293C] px-3.5 py-2 text-xs text-[#A89BB2] hover:text-[#F5EFE6] cursor-pointer"
+                  >
+                    Use Preview Mode
+                  </button>
+                )}
+              </div>
+            </form>
+
+            <div className="rounded-2xl border border-[#31293C] bg-[#1B1622] p-6">
+              <h3 className="font-display text-base font-medium text-[#F5EFE6]">
+                Writing Directly in Google Docs
+              </h3>
+              <p className="mt-2 text-xs leading-relaxed text-[#A89BB2]">
+                Want to write a letter from the Google Docs mobile app? Wrap it in your Doc like
+                this:
+              </p>
+              <pre className="mt-3 overflow-x-auto rounded-lg border border-[#31293C] bg-[#120F17] p-3 text-[11px] leading-relaxed text-[#D6CCDE]">
+{`=== LETTER ===
+Title: Late night thought
+SignOff: Always yours,
+
+Your paragraphs here...
+=== END ===`}
+              </pre>
             </div>
           </div>
         </div>

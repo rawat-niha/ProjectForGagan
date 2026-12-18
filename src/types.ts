@@ -31,21 +31,12 @@ export interface AuthStatus {
   writerCustomized: boolean;
   senderName: string;
   boyfriendName: string;
+  connectedToGoogleDoc: boolean;
 }
 
-export interface NotificationDelivery {
-  push: {
-    sent: number;
-    failed: number;
-    total: number;
-    detail: string;
-  };
-  email: {
-    sent: boolean;
-    configured: boolean;
-    provider: string;
-    detail: string;
-  };
+export interface EmailDeliveryResult {
+  sent: boolean;
+  detail: string;
 }
 
 export interface SettingsSummary {
@@ -54,13 +45,5 @@ export interface SettingsSummary {
   boyfriendEmail: string;
   sharedCustomized: boolean;
   writerCustomized: boolean;
-  pushSubscriberCount: number;
-  emailConfigured: boolean;
-  emailProvider: string;
-  recentDeliveries: Array<{
-    channel: string;
-    status: string;
-    detail: string;
-    createdAt: string;
-  }>;
+  docId?: string;
 }
