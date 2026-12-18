@@ -737,18 +737,30 @@ function getOrCreateLettersDoc_(vault) {
 function readLettersFromDoc_(vault, redactSealed, onlyId) {
   const doc = getOrCreateLettersDoc_(vault);
   const body = doc.getBody();
-  var text = body.getText().trim();
+  var text = body.getText().replace(/\r\n/g, '\n').replace(/\u000b/g, '\n').trim();
 
   if (!text) {
     seedStarterLettersInDoc_(doc);
     text = doc.getBody().getText().trim();
   }
 
-  const blocks = text.split('=== LETTER ===').slice(1);
+  const KNOWN_META_KEYS = {
+    id: true,
+    title: true,
+    date: true,
+    kind: true,
+    prompt: true,
+    signoff: true,
+    imagefile: true,
+    image: true,
+  };
+
+  // Match only standalone delimiter lines so instructional text never triggers a fake block
+  const blocks = text.split(/^\s*===\s*LETTER\s*===\s*$/m).slice(1);
   const letters = [];
 
   for (var i = 0; i < blocks.length; i++) {
-    var block = blocks[i].split('=== END ===')[0].trim();
+    var block = blocks[i].split(/^\s*===\s*END\s*===\s*$/m)[0].trim();
     if (!block) continue;
 
     var lines = block.split('\n');
@@ -764,16 +776,21 @@ function readLettersFromDoc_(vault, redactSealed, onlyId) {
       var colonIdx = line.indexOf(':');
       if (colonIdx > 0) {
         var key = line.slice(0, colonIdx).trim().toLowerCase();
-        var val = line.slice(colonIdx + 1).trim();
-        meta[key] = val;
-        bodyStartIdx = j + 1;
-      } else {
-        bodyStartIdx = j;
-        break;
+        if (KNOWN_META_KEYS[key]) {
+          meta[key] = line.slice(colonIdx + 1).trim();
+          bodyStartIdx = j + 1;
+          continue;
+        }
       }
+      bodyStartIdx = j;
+      break;
     }
 
     var letterBody = lines.slice(bodyStartIdx).join('\n').trim();
+    if (!meta.title && !letterBody) {
+      continue;
+    }
+
     var title = meta.title || 'Untitled Note';
     var kind = meta.kind === 'open_when' ? 'open_when' : 'letter';
     var id =
@@ -873,7 +890,7 @@ function deleteLetterFromDoc_(vault, id) {
 function seedStarterLettersInDoc_(doc) {
   const headerOnly = [
     'Midnight Post — Private Letters Archive',
-    'Add new letters from the web app OR type them directly here between === LETTER === and === END ===.',
+    'Write letters from the web app, or add letter blocks below.',
   ].join('\n');
 
   doc.getBody().setText(headerOnly);
