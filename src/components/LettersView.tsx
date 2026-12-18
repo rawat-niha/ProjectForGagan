@@ -190,11 +190,17 @@ export function LettersView({
 
         {filteredLetters.length === 0 ? (
           <div className="rounded-2xl border border-[#31293C] bg-[#1B1622] p-10 text-center">
-            <p className="font-display text-lg text-[#F5EFE6]">No letters match this view yet</p>
+            <p className="font-display text-lg text-[#F5EFE6]">
+              {readableLetters.length === 0
+                ? 'No letters posted yet'
+                : 'No letters match this view yet'}
+            </p>
             <p className="mt-2 text-sm text-[#A89BB2]">
-              {searchQuery
-                ? 'Try clearing your search phrase to view all posted letters.'
-                : 'Switch to All to browse every letter saved in the archive.'}
+              {readableLetters.length === 0
+                ? 'Open the Write tab to compose and post your first letter.'
+                : searchQuery
+                  ? 'Try clearing your search phrase to view all posted letters.'
+                  : 'Switch to All to browse every letter saved in the archive.'}
             </p>
           </div>
         ) : (

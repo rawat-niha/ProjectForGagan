@@ -8,10 +8,12 @@ import { ScrapbookView } from './components/ScrapbookView';
 import { WriterDeskView } from './components/WriterDeskView';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
+  clearCachedSnapshot,
   deleteLetter,
   deleteMemory,
   fetchSanctuaryData,
   getAuthStatus,
+  getCachedSanctuarySnapshot,
   lockSanctuary,
   markLetterRead,
   toggleLetterFavorite,
@@ -21,20 +23,17 @@ import type { AuthStatus, Letter, Memory } from './types';
 
 type ActiveView = 'letters' | 'open_when' | 'scrapbook' | 'write';
 
-const OFFLINE_LETTERS_KEY = 'midnight_post_letters_backup_v2';
-const OFFLINE_MEMORIES_KEY = 'midnight_post_memories_backup_v2';
-
 export default function App() {
-  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
-  const [loadingAuth, setLoadingAuth] = useState(true);
+  const [initialSnapshot] = useState(() => getCachedSanctuarySnapshot());
+  const [authStatus, setAuthStatus] = useState<AuthStatus>(initialSnapshot.status);
 
   const [activeView, setActiveView] = useState<ActiveView>('letters');
   const [writerInitialTab, setWriterInitialTab] = useState<
     'compose' | 'memory' | 'settings' | 'setup'
   >('compose');
 
-  const [letters, setLetters] = useState<Letter[]>([]);
-  const [memories, setMemories] = useState<Memory[]>([]);
+  const [letters, setLetters] = useState<Letter[]>(initialSnapshot.letters);
+  const [memories, setMemories] = useState<Memory[]>(initialSnapshot.memories);
   const [loadingData, setLoadingData] = useState(false);
   const [activeLetterId, setActiveLetterId] = useState<string | null>(null);
 
@@ -46,21 +45,9 @@ export default function App() {
       setAuthStatus(status);
       return status;
     } catch {
-      const fallback: AuthStatus = {
-        unlocked: false,
-        isWriter: false,
-        sharedCustomized: false,
-        writerCustomized: false,
-        senderName: 'Your Girlfriend',
-        boyfriendName: 'My Love',
-        connectedToGoogleDoc: false,
-      };
-      setAuthStatus(fallback);
-      return fallback;
-    } finally {
-      setLoadingAuth(false);
+      return authStatus;
     }
-  }, []);
+  }, [authStatus]);
 
   const fetchContent = useCallback(async () => {
     setLoadingData(true);
@@ -69,21 +56,13 @@ export default function App() {
       setLetters(data.letters);
       setMemories(data.memories);
       setAuthStatus(data.status);
-
-      try {
-        localStorage.setItem(OFFLINE_LETTERS_KEY, JSON.stringify(data.letters));
-        localStorage.setItem(OFFLINE_MEMORIES_KEY, JSON.stringify(data.memories));
-      } catch {
-        // Ignore storage quota errors
-      }
     } catch {
-      try {
-        const cachedLetters = localStorage.getItem(OFFLINE_LETTERS_KEY);
-        const cachedMemories = localStorage.getItem(OFFLINE_MEMORIES_KEY);
-        if (cachedLetters) setLetters(JSON.parse(cachedLetters) as Letter[]);
-        if (cachedMemories) setMemories(JSON.parse(cachedMemories) as Memory[]);
-      } catch {
-        // Ignore parse failures
+      // If session expired/unauthorized, sanctuaryApi clears the token; reflect immediately
+      const latest = getCachedSanctuarySnapshot();
+      setAuthStatus(latest.status);
+      if (!latest.status.unlocked) {
+        setLetters([]);
+        setMemories([]);
       }
     } finally {
       setLoadingData(false);
@@ -91,12 +70,21 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    refreshAuth().then((status) => {
-      if (status.unlocked) {
-        fetchContent();
-      }
-    });
-  }, [refreshAuth, fetchContent]);
+    if (initialSnapshot.status.unlocked) {
+      fetchContent();
+    } else if (initialSnapshot.status.connectedToGoogleDoc) {
+      getAuthStatus()
+        .then((status) => {
+          setAuthStatus(status);
+          if (status.unlocked) {
+            fetchContent();
+          }
+        })
+        .catch(() => {
+          // Stay on instant passcode screen if offline
+        });
+    }
+  }, [initialSnapshot.status.unlocked, initialSnapshot.status.connectedToGoogleDoc, fetchContent]);
 
   useEffect(() => {
     if (!authStatus?.unlocked || letters.length === 0) return;
@@ -116,23 +104,21 @@ export default function App() {
   }, [authStatus?.unlocked, letters]);
 
   const handleUnlocked = async () => {
-    await refreshAuth();
-    await fetchContent();
+    const snap = getCachedSanctuarySnapshot();
+    setAuthStatus(snap.status);
+    setLetters(snap.letters);
+    setMemories(snap.memories);
   };
 
   const handleLock = async () => {
     await lockSanctuary();
-    try {
-      localStorage.removeItem(OFFLINE_LETTERS_KEY);
-      localStorage.removeItem(OFFLINE_MEMORIES_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    clearCachedSnapshot(true);
+    const snap = getCachedSanctuarySnapshot();
+    setAuthStatus(snap.status);
     setLetters([]);
     setMemories([]);
     setActiveLetterId(null);
     setActiveView('letters');
-    await refreshAuth();
   };
 
   const handleOpenLetter = async (letter: Letter) => {
@@ -156,9 +142,11 @@ export default function App() {
       prev.map((l) => (l.id === id ? { ...l, isFavorited: !l.isFavorited } : l)),
     );
     try {
-      const updated = await toggleLetterFavorite(id);
-      if (updated) {
-        setLetters((prev) => prev.map((l) => (l.id === id ? updated : l)));
+      const nextFav = await toggleLetterFavorite(id);
+      if (typeof nextFav === 'boolean') {
+        setLetters((prev) =>
+          prev.map((l) => (l.id === id ? { ...l, isFavorited: nextFav } : l)),
+        );
       }
     } catch {
       // Offline optimistic state
@@ -196,19 +184,11 @@ export default function App() {
 
   const activeLetter = activeLetterIndex >= 0 ? readableArchive[activeLetterIndex] : null;
 
-  if (loadingAuth) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#120F17] text-sm text-[#A89BB2]">
-        Lighting the fairy lights...
-      </div>
-    );
-  }
-
-  if (!authStatus?.unlocked) {
+  if (!authStatus.unlocked) {
     return (
       <PasscodeGate
-        sharedCustomized={authStatus?.sharedCustomized ?? false}
-        boyfriendName={authStatus?.boyfriendName ?? 'My Love'}
+        sharedCustomized={authStatus.sharedCustomized}
+        boyfriendName={authStatus.boyfriendName}
         onUnlocked={handleUnlocked}
       />
     );
@@ -335,7 +315,7 @@ export default function App() {
             writerCustomized={authStatus.writerCustomized}
             initialSubTab={writerInitialTab}
             onWriterUnlocked={async () => {
-              await refreshAuth();
+              setAuthStatus((prev) => ({ ...prev, isWriter: true }));
             }}
             onLetterPublished={(newLetter) => {
               setLetters((prev) => [newLetter, ...prev]);
@@ -347,7 +327,6 @@ export default function App() {
               await refreshAuth();
             }}
             onReconnected={async () => {
-              await refreshAuth();
               await fetchContent();
             }}
           />

@@ -21,9 +21,10 @@ const DOC_ID = 'AUTO_CREATE_IN_FOLDER';
 const DOC_TITLE = 'Midnight Post — Letters';
 const VAULT_FILENAME = 'midnight-post-vault.json';
 const PHOTOS_SUBFOLDER_NAME = 'Photos';
-const HASH_ITERATIONS = 2500;
+const HASH_ITERATIONS = 25;
 const MAX_FAILED_ATTEMPTS = 6;
 const LOCKOUT_MS = 60 * 1000;
+var _vaultFileCache = null;
 
 function extractDriveId_(raw, pattern) {
   const str = String(raw || '').trim();
@@ -40,7 +41,7 @@ function getTargetFolder_() {
   return DriveApp.getFolderById(folderId);
 }
 
-function isConfigured_() {
+function hasStaticConfig_() {
   const folderId = extractDriveId_(DRIVE_FOLDER_ID, /\/folders\/([a-zA-Z0-9_-]+)/);
   if (!folderId || folderId === 'PASTE_YOUR_GOOGLE_DRIVE_FOLDER_ID_HERE') {
     return false;
@@ -49,7 +50,13 @@ function isConfigured_() {
   if (explicitDocId === 'PASTE_YOUR_PRIVATE_GOOGLE_DOC_ID_HERE') {
     return false;
   }
+  return true;
+}
+
+function isConfigured_() {
+  if (!hasStaticConfig_()) return false;
   try {
+    const folderId = extractDriveId_(DRIVE_FOLDER_ID, /\/folders\/([a-zA-Z0-9_-]+)/);
     DriveApp.getFolderById(folderId);
     return true;
   } catch (e) {
@@ -75,10 +82,11 @@ function doGet() {
 
 function doPost(e) {
   try {
+    _vaultFileCache = null;
     const payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const action = String(payload.action || '');
 
-    if (!isConfigured_()) {
+    if (!hasStaticConfig_()) {
       return jsonResponse_({
         error: 'DRIVE_FOLDER_ID in Code.gs could not be accessed. Verify folder permissions and redeploy.',
       });
@@ -111,10 +119,29 @@ function doPost(e) {
         saveVault_(vault);
         return jsonResponse_({ error: 'That passcode did not match. Try again.' });
       }
+      if (needsFastRehash_(vault.sharedPasscodeHash)) {
+        vault.sharedPasscodeHash = makeHash_(passcode);
+      }
       clearRateLimit_(vault, 'shared');
       const token = createSession_(vault, false);
       saveVault_(vault);
-      return jsonResponse_({ unlocked: true, isWriter: false, sessionToken: token });
+      const letters = readLettersFromDoc_(vault, true);
+      const memories = (vault.memories || []).map(hydrateMemory_);
+      return jsonResponse_({
+        unlocked: true,
+        isWriter: false,
+        sessionToken: token,
+        letters: letters,
+        memories: memories,
+        status: {
+          unlocked: true,
+          isWriter: false,
+          sharedCustomized: Boolean(vault.sharedCustomized),
+          writerCustomized: Boolean(vault.writerCustomized),
+          senderName: vault.senderName || 'Your Girlfriend',
+          boyfriendName: vault.boyfriendName || 'My Love',
+        },
+      });
     }
 
     if (action === 'lock') {
@@ -143,6 +170,9 @@ function doPost(e) {
         recordFailedAttempt_(vault, 'writer');
         saveVault_(vault);
         return jsonResponse_({ error: 'Incorrect Writer PIN.' });
+      }
+      if (needsFastRehash_(vault.writerPinHash)) {
+        vault.writerPinHash = makeHash_(pin);
       }
       clearRateLimit_(vault, 'writer');
       const token = createSession_(vault, true);
@@ -183,11 +213,7 @@ function doPost(e) {
       const id = String(payload.id || '');
       vault.favoriteMap[id] = !vault.favoriteMap[id];
       saveVault_(vault);
-      const letters = readLettersFromDoc_(vault, true);
-      const letter = letters.find(function (l) {
-        return l.id === id;
-      });
-      return jsonResponse_({ letter: letter || null });
+      return jsonResponse_({ ok: true, id: id, isFavorited: Boolean(vault.favoriteMap[id]) });
     }
 
     if (action === 'unsealEnvelope') {
@@ -197,7 +223,7 @@ function doPost(e) {
         vault.readMap[id] = new Date().toISOString();
       }
       saveVault_(vault);
-      const letters = readLettersFromDoc_(vault, true);
+      const letters = readLettersFromDoc_(vault, true, id);
       const letter = letters.find(function (l) {
         return l.id === id;
       });
@@ -417,12 +443,23 @@ function moveFileToFolderIfNeeded_(file, targetFolder) {
 }
 
 function getOrCreatePhotosFolder_() {
+  const props = PropertiesService.getScriptProperties();
+  const cachedFolderId = props.getProperty('MP_PHOTOS_FOLDER_ID');
+  if (cachedFolderId) {
+    try {
+      const folder = DriveApp.getFolderById(cachedFolderId);
+      if (!folder.isTrashed()) return folder;
+    } catch (e) {
+      // Fall through
+    }
+  }
   const rootFolder = getTargetFolder_();
   const existing = rootFolder.getFoldersByName(PHOTOS_SUBFOLDER_NAME);
-  if (existing.hasNext()) {
-    return existing.next();
-  }
-  return rootFolder.createFolder(PHOTOS_SUBFOLDER_NAME);
+  const folder = existing.hasNext()
+    ? existing.next()
+    : rootFolder.createFolder(PHOTOS_SUBFOLDER_NAME);
+  props.setProperty('MP_PHOTOS_FOLDER_ID', folder.getId());
+  return folder;
 }
 
 function savePhotoToDrive_(dataUrl, filename) {
@@ -477,11 +514,30 @@ function hydrateMemory_(m) {
 }
 
 function getVaultFile_() {
+  if (_vaultFileCache) return _vaultFileCache;
+
+  const props = PropertiesService.getScriptProperties();
+  const cachedId = props.getProperty('MP_VAULT_FILE_ID');
+  if (cachedId) {
+    try {
+      const f = DriveApp.getFileById(cachedId);
+      if (!f.isTrashed()) {
+        _vaultFileCache = f;
+        return f;
+      }
+    } catch (e) {
+      // Fall through to folder lookup
+    }
+  }
+
   const targetFolder = getTargetFolder_();
 
   const folderFiles = targetFolder.getFilesByName(VAULT_FILENAME);
   if (folderFiles.hasNext()) {
-    return folderFiles.next();
+    const existingInFolder = folderFiles.next();
+    props.setProperty('MP_VAULT_FILE_ID', existingInFolder.getId());
+    _vaultFileCache = existingInFolder;
+    return existingInFolder;
   }
 
   // Migrate an existing vault file if one was previously created outside the target folder
@@ -489,6 +545,8 @@ function getVaultFile_() {
   if (globalFiles.hasNext()) {
     const existing = globalFiles.next();
     moveFileToFolderIfNeeded_(existing, targetFolder);
+    props.setProperty('MP_VAULT_FILE_ID', existing.getId());
+    _vaultFileCache = existing;
     return existing;
   }
 
@@ -508,11 +566,14 @@ function getVaultFile_() {
     sessions: {},
     authRateLimit: {},
   };
-  return targetFolder.createFile(
+  const created = targetFolder.createFile(
     VAULT_FILENAME,
     JSON.stringify(initialVault, null, 2),
     MimeType.PLAIN_TEXT,
   );
+  props.setProperty('MP_VAULT_FILE_ID', created.getId());
+  _vaultFileCache = created;
+  return created;
 }
 
 function loadVault_() {
@@ -545,6 +606,12 @@ function makeHash_(secret) {
   const salt = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
   const digest = stretchSha256_(salt + ':' + secret, HASH_ITERATIONS);
   return 'v2:' + salt + ':' + HASH_ITERATIONS + ':' + digest;
+}
+
+function needsFastRehash_(stored) {
+  const parts = String(stored || '').split(':');
+  if (parts.length !== 4 || parts[0] !== 'v2') return true;
+  return (parseInt(parts[2], 10) || 0) > HASH_ITERATIONS;
 }
 
 function verifyHash_(secret, stored) {
@@ -629,7 +696,6 @@ function getSession_(vault, token) {
 /* ---------- Google Doc Letter Parsing & Writing ---------- */
 
 function getOrCreateLettersDoc_(vault) {
-  const targetFolder = getTargetFolder_();
   const explicitDocId = extractDriveId_(DOC_ID, /\/document\/d\/([a-zA-Z0-9_-]+)/);
 
   if (
@@ -637,23 +703,18 @@ function getOrCreateLettersDoc_(vault) {
     explicitDocId !== 'AUTO_CREATE_IN_FOLDER' &&
     explicitDocId !== 'PASTE_YOUR_PRIVATE_GOOGLE_DOC_ID_HERE'
   ) {
-    const docFile = DriveApp.getFileById(explicitDocId);
-    moveFileToFolderIfNeeded_(docFile, targetFolder);
     return DocumentApp.openById(explicitDocId);
   }
 
   if (vault.lettersDocId) {
     try {
-      const savedFile = DriveApp.getFileById(vault.lettersDocId);
-      if (!savedFile.isTrashed()) {
-        moveFileToFolderIfNeeded_(savedFile, targetFolder);
-        return DocumentApp.openById(vault.lettersDocId);
-      }
+      return DocumentApp.openById(vault.lettersDocId);
     } catch (e) {
       // Fall through to find or create inside targetFolder
     }
   }
 
+  const targetFolder = getTargetFolder_();
   const existingDocs = targetFolder.getFilesByName(DOC_TITLE);
   while (existingDocs.hasNext()) {
     const candidate = existingDocs.next();
@@ -673,7 +734,7 @@ function getOrCreateLettersDoc_(vault) {
   return doc;
 }
 
-function readLettersFromDoc_(vault, redactSealed) {
+function readLettersFromDoc_(vault, redactSealed, onlyId) {
   const doc = getOrCreateLettersDoc_(vault);
   const body = doc.getBody();
   var text = body.getText().trim();
@@ -718,6 +779,11 @@ function readLettersFromDoc_(vault, redactSealed) {
     var id =
       meta.id ||
       'doc_' + computeSha256Hex_(title + '|' + letterBody.slice(0, 60)).slice(0, 12);
+
+    if (onlyId && id !== onlyId) {
+      continue;
+    }
+
     var createdAt = meta.date || new Date().toISOString();
     var signOff = meta.signoff || 'Always yours,';
     var openWhenPrompt = meta.prompt || null;
@@ -805,39 +871,12 @@ function deleteLetterFromDoc_(vault, id) {
 }
 
 function seedStarterLettersInDoc_(doc) {
-  const now = Date.now();
-  const starter = [
+  const headerOnly = [
     'Midnight Post — Private Letters Archive',
     'Add new letters from the web app OR type them directly here between === LETTER === and === END ===.',
-    '',
-    '=== LETTER ===',
-    'ID: letter_welcome_night',
-    'Title: A quiet corner just for us',
-    'Date: ' + new Date(now - 1000 * 60 * 30).toISOString(),
-    'Kind: letter',
-    'Prompt: ',
-    'SignOff: Always yours,',
-    'ImageFile: ',
-    'Image: ',
-    '',
-    'Whenever the day feels loud or the night runs late, this little corner is yours.\n\nEvery note I write for you stays saved right here in our private archive forever—ready whenever you want to open and re-read it.',
-    '=== END ===',
-    '',
-    '=== LETTER ===',
-    'ID: open_when_long_day',
-    'Title: Drop your shoulders and breathe out',
-    'Date: ' + new Date(now - 1000 * 60 * 60 * 24 * 2).toISOString(),
-    'Kind: open_when',
-    'Prompt: Open when you had a long, exhausting day',
-    'SignOff: In your corner always,',
-    'ImageFile: ',
-    'Image: ',
-    '',
-    'If you are opening this one, today asked too much of you.\n\nTake a slow breath, put your phone on silent for twenty minutes, and remember how endlessly proud of you I am.',
-    '=== END ===',
   ].join('\n');
 
-  doc.getBody().setText(starter);
+  doc.getBody().setText(headerOnly);
   doc.saveAndClose();
 }
 

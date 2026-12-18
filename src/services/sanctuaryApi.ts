@@ -10,6 +10,9 @@ import type {
 
 const SESSION_TOKEN_KEY = 'midnight_post_session_token_v2';
 const LOCAL_STORE_KEY = 'midnight_post_local_preview_v2';
+const AUTH_CACHE_KEY = 'midnight_post_auth_cache_v2';
+const LETTERS_CACHE_KEY = 'midnight_post_letters_backup_v2';
+const MEMORIES_CACHE_KEY = 'midnight_post_memories_backup_v2';
 
 interface LocalStore {
   unlocked: boolean;
@@ -37,73 +40,7 @@ function getDefaultLocalStore(): LocalStore {
     senderName: 'Your Girlfriend',
     boyfriendName: 'My Love',
     boyfriendEmail: '',
-    letters: [
-      {
-        id: 'letter_welcome_night',
-        title: 'A quiet corner just for us',
-        body:
-          'Whenever the day feels loud or the night runs late, this little corner is yours.\n\n' +
-          'I wanted a place where I could leave you real letters whenever a thought about you crosses my mind—not buried in fast-moving chat messages, just waiting here under warm lights for whenever you want to open and re-read them.\n\n' +
-          'Every note I post stays tucked safely in this archive forever. Take your time, make a mug of something warm, and know how deeply loved you are tonight.',
-        signOff: 'Always yours,',
-        kind: 'letter',
-        openWhenPrompt: null,
-        isSealed: false,
-        isRead: false,
-        readAt: null,
-        isFavorited: true,
-        imageUrl: MEDIA.heroDesk,
-        createdAt: new Date(now - 1000 * 60 * 30).toISOString(),
-      },
-      {
-        id: 'letter_rainy_tuesday',
-        title: 'That rainy evening walk home',
-        body:
-          'I still think about how we ducked under that tiny corner awning while the streetlamps reflected on the wet sidewalk, laughing with cold hands and warm coffee cups.\n\n' +
-          'You make even the most ordinary errands feel like a scene I want to keep in a frame. Thank you for always being my favorite place to land at the end of any day.',
-        signOff: 'With all my warmth,',
-        kind: 'letter',
-        openWhenPrompt: null,
-        isSealed: false,
-        isRead: true,
-        readAt: new Date(now - 1000 * 60 * 60 * 24 * 2).toISOString(),
-        isFavorited: true,
-        imageUrl: MEDIA.memoryCafe,
-        createdAt: new Date(now - 1000 * 60 * 60 * 24 * 3).toISOString(),
-      },
-      {
-        id: 'open_when_long_day',
-        title: 'Drop your shoulders and breathe out',
-        body:
-          "If you are opening this one, today asked too much of you.\n\n" +
-          "You don't have to fix everything tonight, and you don't have to carry it alone. Drink a glass of water, put your phone on silent for twenty minutes, and remember that I am endlessly proud of how hard you try—even on the quiet, uncelebrated days.",
-        signOff: 'In your corner always,',
-        kind: 'open_when',
-        openWhenPrompt: 'Open when you had a long, exhausting day',
-        isSealed: true,
-        isRead: false,
-        readAt: null,
-        isFavorited: false,
-        imageUrl: null,
-        createdAt: new Date(now - 1000 * 60 * 60 * 24 * 5).toISOString(),
-      },
-      {
-        id: 'open_when_miss_me',
-        title: 'Under the same night sky',
-        body:
-          'Even when we are in different rooms or different time zones, look out the window for just a second.\n\n' +
-          'You are never far from my thoughts. Every good song, silly joke, or quiet sunset still makes me reach to tell you first. Counting down until I get to hug you properly.',
-        signOff: 'Missing you right back,',
-        kind: 'open_when',
-        openWhenPrompt: 'Open when you miss me at midnight',
-        isSealed: true,
-        isRead: false,
-        readAt: null,
-        isFavorited: false,
-        imageUrl: null,
-        createdAt: new Date(now - 1000 * 60 * 60 * 24 * 7).toISOString(),
-      },
-    ],
+    letters: [],
     memories: [
       {
         id: 'memory_corner_cafe',
@@ -167,6 +104,138 @@ function setSessionToken(token: string): void {
   }
 }
 
+function writeCachedSnapshot(
+  status: AuthStatus,
+  letters?: Letter[],
+  memories?: Memory[],
+): void {
+  try {
+    localStorage.setItem(AUTH_CACHE_KEY, JSON.stringify(status));
+    if (letters) {
+      localStorage.setItem(LETTERS_CACHE_KEY, JSON.stringify(letters));
+    }
+    if (memories) {
+      localStorage.setItem(MEMORIES_CACHE_KEY, JSON.stringify(memories));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearCachedSnapshot(keepCustomFlags = true): void {
+  try {
+    if (keepCustomFlags) {
+      const raw = localStorage.getItem(AUTH_CACHE_KEY);
+      if (raw) {
+        const prev = JSON.parse(raw) as AuthStatus;
+        localStorage.setItem(
+          AUTH_CACHE_KEY,
+          JSON.stringify({
+            unlocked: false,
+            isWriter: false,
+            sharedCustomized: Boolean(prev.sharedCustomized),
+            writerCustomized: Boolean(prev.writerCustomized),
+            senderName: '',
+            boyfriendName: '',
+            connectedToGoogleDoc: isConnectedToGoogleDoc(),
+          }),
+        );
+      }
+    } else {
+      localStorage.removeItem(AUTH_CACHE_KEY);
+    }
+    localStorage.removeItem(LETTERS_CACHE_KEY);
+    localStorage.removeItem(MEMORIES_CACHE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getCachedSanctuarySnapshot(): {
+  status: AuthStatus;
+  letters: Letter[];
+  memories: Memory[];
+} {
+  if (!isConnectedToGoogleDoc()) {
+    const store = loadLocalStore();
+    const visibleLetters = store.unlocked
+      ? store.letters.map((l) =>
+          l.kind === 'open_when' && l.isSealed
+            ? { ...l, title: 'Sealed Envelope', body: '', signOff: '', imageUrl: null }
+            : l,
+        )
+      : [];
+    return {
+      status: {
+        unlocked: store.unlocked,
+        isWriter: store.isWriter,
+        sharedCustomized: store.sharedCustomized,
+        writerCustomized: store.writerCustomized,
+        senderName: store.unlocked ? store.senderName : '',
+        boyfriendName: store.unlocked ? store.boyfriendName : '',
+        connectedToGoogleDoc: false,
+      },
+      letters: visibleLetters,
+      memories: store.unlocked ? store.memories : [],
+    };
+  }
+
+  const hasToken = Boolean(getSessionToken());
+  let cachedStatus: AuthStatus | null = null;
+  try {
+    const rawAuth = localStorage.getItem(AUTH_CACHE_KEY);
+    if (rawAuth) {
+      cachedStatus = JSON.parse(rawAuth) as AuthStatus;
+    }
+  } catch {
+    cachedStatus = null;
+  }
+
+  if (!hasToken) {
+    return {
+      status: {
+        unlocked: false,
+        isWriter: false,
+        sharedCustomized: cachedStatus?.sharedCustomized ?? false,
+        writerCustomized: cachedStatus?.writerCustomized ?? false,
+        senderName: '',
+        boyfriendName: '',
+        connectedToGoogleDoc: true,
+      },
+      letters: [],
+      memories: [],
+    };
+  }
+
+  let letters: Letter[] = [];
+  let memories: Memory[] = [];
+  try {
+    const rawLetters = localStorage.getItem(LETTERS_CACHE_KEY);
+    const rawMemories = localStorage.getItem(MEMORIES_CACHE_KEY);
+    if (rawLetters) letters = JSON.parse(rawLetters) as Letter[];
+    if (rawMemories) memories = JSON.parse(rawMemories) as Memory[];
+  } catch {
+    letters = [];
+    memories = [];
+  }
+
+  return {
+    status: cachedStatus
+      ? { ...cachedStatus, unlocked: true, connectedToGoogleDoc: true }
+      : {
+          unlocked: true,
+          isWriter: false,
+          sharedCustomized: false,
+          writerCustomized: false,
+          senderName: 'Your Girlfriend',
+          boyfriendName: 'My Love',
+          connectedToGoogleDoc: true,
+        },
+    letters,
+    memories,
+  };
+}
+
 async function callAppsScript<T>(
   action: string,
   payload: Record<string, unknown> = {},
@@ -195,6 +264,7 @@ async function callAppsScript<T>(
   const data = (await resp.json()) as T & { error?: string; unauthorized?: boolean };
   if (data.unauthorized) {
     setSessionToken('');
+    clearCachedSnapshot(true);
   }
   if (data.error) {
     throw new Error(data.error);
@@ -263,7 +333,13 @@ export async function getAuthStatus(): Promise<AuthStatus> {
   }
 
   const res = await callAppsScript<Omit<AuthStatus, 'connectedToGoogleDoc'>>('status');
-  return { ...res, connectedToGoogleDoc: true };
+  const nextStatus: AuthStatus = { ...res, connectedToGoogleDoc: true };
+  if (!nextStatus.unlocked) {
+    setSessionToken('');
+    clearCachedSnapshot(false);
+  }
+  writeCachedSnapshot(nextStatus);
+  return nextStatus;
 }
 
 export async function unlockSanctuary(passcode: string): Promise<void> {
@@ -278,10 +354,23 @@ export async function unlockSanctuary(passcode: string): Promise<void> {
     return;
   }
 
-  const res = await callAppsScript<{ unlocked: boolean; sessionToken: string }>('unlock', {
+  const res = await callAppsScript<{
+    unlocked: boolean;
+    sessionToken: string;
+    letters?: Letter[];
+    memories?: Memory[];
+    status?: Omit<AuthStatus, 'connectedToGoogleDoc'>;
+  }>('unlock', {
     passcode,
   });
   setSessionToken(res.sessionToken);
+  if (res.status) {
+    writeCachedSnapshot(
+      { ...res.status, connectedToGoogleDoc: true },
+      res.letters || [],
+      res.memories || [],
+    );
+  }
 }
 
 export async function unlockWriterDesk(pin: string): Promise<void> {
@@ -299,6 +388,8 @@ export async function unlockWriterDesk(pin: string): Promise<void> {
     pin,
   });
   setSessionToken(res.sessionToken);
+  const current = getCachedSanctuarySnapshot();
+  writeCachedSnapshot({ ...current.status, unlocked: true, isWriter: true });
 }
 
 export async function lockSanctuary(): Promise<void> {
@@ -314,6 +405,7 @@ export async function lockSanctuary(): Promise<void> {
     await callAppsScript('lock');
   } finally {
     setSessionToken('');
+    clearCachedSnapshot(true);
   }
 }
 
@@ -350,10 +442,13 @@ export async function fetchSanctuaryData(): Promise<{
     status: Omit<AuthStatus, 'connectedToGoogleDoc'>;
   }>('getData');
 
+  const nextStatus: AuthStatus = { ...res.status, connectedToGoogleDoc: true };
+  writeCachedSnapshot(nextStatus, res.letters, res.memories);
+
   return {
     letters: res.letters,
     memories: res.memories,
-    status: { ...res.status, connectedToGoogleDoc: true },
+    status: nextStatus,
   };
 }
 
@@ -370,23 +465,28 @@ export async function markLetterRead(id: string): Promise<void> {
   await callAppsScript('markRead', { id });
 }
 
-export async function toggleLetterFavorite(id: string): Promise<Letter | null> {
+export async function toggleLetterFavorite(id: string): Promise<boolean | null> {
   if (!isConnectedToGoogleDoc()) {
     const store = loadLocalStore();
-    let updated: Letter | null = null;
+    let nextFav: boolean | null = null;
     store.letters = store.letters.map((l) => {
       if (l.id === id) {
-        updated = { ...l, isFavorited: !l.isFavorited };
-        return updated;
+        nextFav = !l.isFavorited;
+        return { ...l, isFavorited: nextFav };
       }
       return l;
     });
     saveLocalStore(store);
-    return updated;
+    return nextFav;
   }
 
-  const res = await callAppsScript<{ letter: Letter | null }>('toggleFavorite', { id });
-  return res.letter;
+  const res = await callAppsScript<{
+    ok?: boolean;
+    isFavorited?: boolean;
+    letter?: Letter | null;
+  }>('toggleFavorite', { id });
+  if (typeof res.isFavorited === 'boolean') return res.isFavorited;
+  return res.letter ? res.letter.isFavorited : null;
 }
 
 export async function unsealOpenWhenEnvelope(id: string): Promise<Letter | null> {
