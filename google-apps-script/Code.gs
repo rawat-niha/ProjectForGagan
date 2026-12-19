@@ -734,16 +734,55 @@ function getOrCreateLettersDoc_(vault) {
   return doc;
 }
 
-function readLettersFromDoc_(vault, redactSealed, onlyId) {
-  const doc = getOrCreateLettersDoc_(vault);
-  const body = doc.getBody();
-  var text = body.getText().replace(/\r\n/g, '\n').replace(/\u000b/g, '\n').trim();
+function normalizeDocLine_(raw) {
+  return String(raw || '')
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/\u00a0/g, ' ');
+}
 
-  if (!text) {
-    seedStarterLettersInDoc_(doc);
-    text = doc.getBody().getText().trim();
+function getNormalizedDocText_(doc) {
+  const body = doc.getBody();
+  const numChildren = body.getNumChildren();
+  const lines = [];
+
+  for (var i = 0; i < numChildren; i++) {
+    const child = body.getChild(i);
+    const type = child.getType();
+    var raw = '';
+    if (type === DocumentApp.ElementType.PARAGRAPH) {
+      raw = child.asParagraph().getText();
+    } else if (type === DocumentApp.ElementType.LIST_ITEM) {
+      raw = child.asListItem().getText();
+    } else {
+      continue;
+    }
+    const split = String(raw || '')
+      .replace(/\r\n|\r|\u000b|\u000c|\u2028|\u2029/g, '\n')
+      .split('\n');
+    for (var s = 0; s < split.length; s++) {
+      lines.push(normalizeDocLine_(split[s]));
+    }
   }
 
+  return lines.join('\n').trim();
+}
+
+function writeDocLines_(doc, lines) {
+  const body = doc.getBody();
+  body.clear();
+  if (!lines || lines.length === 0) {
+    doc.saveAndClose();
+    return;
+  }
+  const first = body.getChild(0).asParagraph();
+  first.setText(String(lines[0]));
+  for (var i = 1; i < lines.length; i++) {
+    body.appendParagraph(String(lines[i]));
+  }
+  doc.saveAndClose();
+}
+
+function parseLettersFromText_(text, vault, redactSealed, onlyId) {
   const KNOWN_META_KEYS = {
     id: true,
     title: true,
@@ -755,15 +794,48 @@ function readLettersFromDoc_(vault, redactSealed, onlyId) {
     image: true,
   };
 
-  // Match only standalone delimiter lines so instructional text never triggers a fake block
-  const blocks = text.split(/^\s*===\s*LETTER\s*===\s*$/m).slice(1);
+  const normalized = String(text || '')
+    .replace(/\r\n|\r|\u000b|\u000c|\u2028|\u2029/g, '\n')
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/\u00a0/g, ' ');
+
+  const allLines = normalized.split('\n');
+  const rawBlocks = [];
+  var currentBlock = null;
+
+  for (var i = 0; i < allLines.length; i++) {
+    var trimmedLine = allLines[i].trim();
+    if (/^===\s*LETTER\s*===$/i.test(trimmedLine)) {
+      if (currentBlock) {
+        rawBlocks.push(currentBlock);
+      }
+      currentBlock = [];
+      continue;
+    }
+    if (/^===\s*END\s*===$/i.test(trimmedLine)) {
+      if (currentBlock) {
+        rawBlocks.push(currentBlock);
+        currentBlock = null;
+      }
+      continue;
+    }
+    if (currentBlock) {
+      currentBlock.push(allLines[i]);
+    }
+  }
+  if (currentBlock) {
+    rawBlocks.push(currentBlock);
+  }
+
   const letters = [];
 
-  for (var i = 0; i < blocks.length; i++) {
-    var block = blocks[i].split(/^\s*===\s*END\s*===\s*$/m)[0].trim();
-    if (!block) continue;
+  for (var b = 0; b < rawBlocks.length; b++) {
+    var lines = rawBlocks[b];
+    // Trim leading/trailing blank lines in this block
+    while (lines.length > 0 && lines[0].trim() === '') lines.shift();
+    while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
+    if (lines.length === 0) continue;
 
-    var lines = block.split('\n');
     var meta = {};
     var bodyStartIdx = 0;
 
@@ -792,7 +864,7 @@ function readLettersFromDoc_(vault, redactSealed, onlyId) {
     }
 
     var title = meta.title || 'Untitled Note';
-    var kind = meta.kind === 'open_when' ? 'open_when' : 'letter';
+    var kind = (meta.kind || '').toLowerCase() === 'open_when' ? 'open_when' : 'letter';
     var id =
       meta.id ||
       'doc_' + computeSha256Hex_(title + '|' + letterBody.slice(0, 60)).slice(0, 12);
@@ -842,10 +914,26 @@ function readLettersFromDoc_(vault, redactSealed, onlyId) {
   return letters;
 }
 
+function readLettersFromDoc_(vault, redactSealed, onlyId) {
+  const doc = getOrCreateLettersDoc_(vault);
+  var text = getNormalizedDocText_(doc);
+
+  if (!text) {
+    seedStarterLettersInDoc_(doc);
+    text = getNormalizedDocText_(doc);
+  }
+
+  return parseLettersFromText_(text, vault, redactSealed, onlyId);
+}
+
 function appendLetterToDoc_(vault, letter) {
   const doc = getOrCreateLettersDoc_(vault);
   const body = doc.getBody();
-  const block = [
+  const bodyLines = String(letter.body || '')
+    .replace(/\r\n|\r|\u000b|\u000c|\u2028|\u2029/g, '\n')
+    .split('\n');
+
+  const lines = [
     '',
     '=== LETTER ===',
     'ID: ' + letter.id,
@@ -857,23 +945,24 @@ function appendLetterToDoc_(vault, letter) {
     'ImageFile: ' + (letter.imageFileId || ''),
     'Image: ' + (letter.imageUrl || ''),
     '',
-    letter.body,
-    '=== END ===',
-    '',
-  ].join('\n');
+  ].concat(bodyLines, ['=== END ===', '']);
 
-  body.appendParagraph(block);
+  // Append each line as its own real Google Doc paragraph so getText() always separates with \n
+  for (var i = 0; i < lines.length; i++) {
+    body.appendParagraph(lines[i]);
+  }
   doc.saveAndClose();
 }
 
 function deleteLetterFromDoc_(vault, id) {
   const doc = getOrCreateLettersDoc_(vault);
-  const body = doc.getBody();
-  const fullText = body.getText();
+  const fullText = getNormalizedDocText_(doc);
   const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(
-    '=== LETTER ===[\\s\\S]*?ID:\\s*' + escapedId + '[\\s\\S]*?=== END ===\\s*',
-    'm',
+    '(?:^|\\n)===\\s*LETTER\\s*===[\\s\\S]*?^ID:\\s*' +
+      escapedId +
+      '\\s*$[\\s\\S]*?^===\\s*END\\s*===\\s*(?:\\n|$)',
+    'mi',
   );
   const match = fullText.match(pattern);
   if (match) {
@@ -882,19 +971,15 @@ function deleteLetterFromDoc_(vault, id) {
       trashDriveFile_(fileMatch[1]);
     }
   }
-  const updated = fullText.replace(pattern, '').trim();
-  body.setText(updated);
-  doc.saveAndClose();
+  const updated = fullText.replace(pattern, '\n').trim();
+  writeDocLines_(doc, updated ? updated.split('\n') : []);
 }
 
 function seedStarterLettersInDoc_(doc) {
-  const headerOnly = [
+  writeDocLines_(doc, [
     'Midnight Post — Private Letters Archive',
     'Write letters from the web app, or add letter blocks below.',
-  ].join('\n');
-
-  doc.getBody().setText(headerOnly);
-  doc.saveAndClose();
+  ]);
 }
 
 /* ---------- Free Gmail Notification Helper ---------- */
