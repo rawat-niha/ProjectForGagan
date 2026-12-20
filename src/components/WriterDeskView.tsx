@@ -616,18 +616,6 @@ export function WriterDeskView({
                 placeholder="Always yours,"
                 className={`${inputCls} mt-2`}
               />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {['Always yours,', 'Yours truly,', 'With all my love,'].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setSignOff(preset)}
-                    className="rounded-lg border border-[#E5BFC9] bg-[#FFF5F7] px-2.5 py-1 text-[11px] text-[#6B3E4C] hover:border-[#B82E4B] hover:text-[#B82E4B] cursor-pointer"
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
             </div>
 
             <div>
@@ -642,24 +630,6 @@ export function WriterDeskView({
                 placeholder={settings?.senderName || 'Your Girlfriend'}
                 className={`${inputCls} mt-2`}
               />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {Array.from(
-                  new Set(
-                    [settings?.senderName, 'Your Girlfriend'].filter(
-                      (v): v is string => Boolean(v && v.trim()),
-                    ),
-                  ),
-                ).map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setSignOffName(preset)}
-                    className="rounded-lg border border-[#E5BFC9] bg-[#FFF5F7] px-2.5 py-1 text-[11px] text-[#6B3E4C] hover:border-[#B82E4B] hover:text-[#B82E4B] cursor-pointer"
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
             </div>
           </div>
 

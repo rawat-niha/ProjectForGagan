@@ -60,12 +60,15 @@ export function LettersView({
       if (filter === 'unread' && l.isRead) return false;
       if (filter === 'favorites' && !l.isFavorited) return false;
       if (!q) return true;
+      const dateLabel = formatLetterDate(l.createdAt).toLowerCase();
+      const signName = (l.signOffName || senderName || '').toLowerCase();
       return (
-        l.title.toLowerCase().includes(q) ||
-        l.body.toLowerCase().includes(q)
+        dateLabel.includes(q) ||
+        l.signOff.toLowerCase().includes(q) ||
+        signName.includes(q)
       );
     });
-  }, [readableLetters, filter, searchQuery]);
+  }, [readableLetters, filter, searchQuery, senderName]);
 
   return (
     <div className="space-y-12">
@@ -156,8 +159,8 @@ export function LettersView({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search letters..."
-                aria-label="Search letters"
+                placeholder="Search by date..."
+                aria-label="Search letters by date"
                 className="w-full rounded-xl border border-[#E5BFC9] bg-[#FFFBF8] py-2 pr-3 pl-9 text-sm text-[#431A26] placeholder-[#A87A88] focus:border-[#B82E4B] focus:outline-none sm:w-56"
               />
             </div>
@@ -207,9 +210,8 @@ export function LettersView({
           <div className="grid gap-5 md:grid-cols-2">
             {filteredLetters.map((letter) => {
               const isUnread = !letter.isRead;
-              const excerpt =
-                letter.body.length > 170 ? `${letter.body.slice(0, 170).trim()}...` : letter.body;
               const mins = estimateReadMinutes(letter.body);
+              const dateLabel = formatLetterDate(letter.createdAt);
 
               return (
                 <article
@@ -227,10 +229,6 @@ export function LettersView({
                           isUnread ? 'text-[#6E3446]' : 'text-[#855262]'
                         }`}
                       >
-                        <span className={isUnread ? 'font-medium' : ''}>
-                          {formatLetterDate(letter.createdAt)}
-                        </span>
-                        <span aria-hidden="true">·</span>
                         <span>{mins} min read</span>
                         {isUnread && (
                           <>
@@ -261,13 +259,70 @@ export function LettersView({
                       onClick={() => onOpenLetter(letter)}
                       className="mt-4 block w-full text-left cursor-pointer"
                     >
-                      <p
-                        className={`font-display text-[17px] leading-relaxed transition-colors group-hover:text-[#98223C] ${
-                          isUnread ? 'font-semibold text-[#431A26]' : 'font-normal text-[#6B3E4C]'
-                        }`}
-                      >
-                        {excerpt}
-                      </p>
+                      {isUnread ? (
+                        <div className="flex flex-col items-center justify-center rounded-2xl border border-[#E6B2BF] bg-gradient-to-br from-[#FFF9F6] via-[#FCEEF2] to-[#F9DFE6] px-5 py-6 text-center transition-transform duration-200 group-hover:scale-[1.01]">
+                          <div className="relative flex h-20 w-36 items-center justify-center rounded-lg bg-[#FFF8F4] shadow-[0_10px_22px_rgba(128,24,48,0.18)] ring-1 ring-[#DFABB7]">
+                            <svg
+                              viewBox="0 0 220 128"
+                              className="h-full w-full"
+                              aria-hidden="true"
+                            >
+                              <rect x="0" y="0" width="220" height="128" rx="10" fill="#FFF6F2" />
+                              <polygon points="0,0 110,72 0,128" fill="#FBE5EA" />
+                              <polygon points="220,0 110,72 220,128" fill="#F8DCE3" />
+                              <path
+                                d="M4 4L110 72L216 4"
+                                fill="#F4C7D2"
+                                stroke="#DDA0AF"
+                                strokeWidth="1.5"
+                              />
+                              <circle cx="110" cy="70" r="17" fill="#B82E4B" />
+                            </svg>
+                            <Heart
+                              className="pointer-events-none absolute top-[55%] left-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 fill-[#FFF3F6] text-[#FFF3F6]"
+                              aria-hidden="true"
+                            />
+                          </div>
+                          <p className="mt-4 font-display text-lg font-semibold text-[#431A26]">
+                            {dateLabel}
+                          </p>
+                          <p className="mt-1 text-xs text-[#7A3F51]">
+                            A new letter is waiting · Tap to break the seal
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center rounded-2xl border border-[#F0D6DC] bg-[#FFF6F8] px-5 py-6 text-center transition-colors group-hover:border-[#D98B9E]">
+                          <div className="relative flex h-16 w-28 items-center justify-center rounded-lg bg-[#FFFDFB] shadow-[0_6px_16px_rgba(148,48,74,0.1)] ring-1 ring-[#E9C6CF]">
+                            <svg
+                              viewBox="0 0 220 128"
+                              className="h-full w-full"
+                              aria-hidden="true"
+                            >
+                              <rect x="0" y="0" width="220" height="128" rx="10" fill="#FFFBF8" />
+                              <polygon points="0,0 110,70 0,128" fill="#FBEFF2" />
+                              <polygon points="220,0 110,70 220,128" fill="#F7E5EA" />
+                              <path
+                                d="M4 128L110 62L216 128"
+                                fill="#FFFDFB"
+                                stroke="#E6C5CE"
+                                strokeWidth="1.5"
+                              />
+                              <path
+                                d="M6 4L110 64L214 4"
+                                fill="none"
+                                stroke="#D9A3B1"
+                                strokeWidth="1.5"
+                              />
+                            </svg>
+                          </div>
+                          <p className="mt-4 font-display text-lg font-medium text-[#431A26] group-hover:text-[#98223C]">
+                            {dateLabel}
+                          </p>
+                          <p className="mt-1 text-xs text-[#855262]">
+                            Saved keepsake letter
+                          </p>
+                        </div>
+                      )}
                     </button>
                   </div>
 
@@ -281,7 +336,7 @@ export function LettersView({
                         isUnread ? 'text-[#8E2A44]' : 'text-[#855262]'
                       }`}
                     >
-                      {letter.signOff}
+                      From {letter.signOffName || senderName}
                     </span>
                     <button
                       type="button"

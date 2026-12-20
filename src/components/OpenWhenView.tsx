@@ -167,9 +167,6 @@ export function OpenWhenView({ letters, onUnsealEnvelope, onOpenLetter }: OpenWh
                           {item.openWhenPrompt}
                         </h3>
                       )}
-                      <p className="mt-2 text-sm leading-relaxed text-[#6B3E4C]">
-                        {item.body.length > 140 ? `${item.body.slice(0, 140).trim()}...` : item.body}
-                      </p>
                     </div>
 
                     <button
