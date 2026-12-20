@@ -77,7 +77,7 @@ export function LettersView({
         <div className="flex flex-col justify-between lg:col-span-7">
           <div>
             <p className="text-xs font-medium tracking-wide text-[#B82E4B]">
-              From {senderName} · Love Letter Archive
+              From your {senderName && senderName.toLowerCase() !== 'your girlfriend' ? senderName : 'Nixie'} · Love letter archive
             </p>
             <h1 className="mt-3 font-display text-3xl font-semibold tracking-tight text-[#431A26] sm:text-4xl [text-wrap:balance]">
               Sweet notes waiting for you, {boyfriendName}
@@ -132,7 +132,7 @@ export function LettersView({
             src={MEDIA.bowEnvelopeHero}
             alt="Love letter envelope sealed with a crimson heart on pink and red stripes"
             className="h-72 w-full object-cover object-center lg:h-full"
-            fallbackTitle="Midnight Post"
+            fallbackTitle="The NG Post"
           />
         </div>
       </section>
@@ -336,7 +336,7 @@ export function LettersView({
                         isUnread ? 'text-[#8E2A44]' : 'text-[#855262]'
                       }`}
                     >
-                      From {letter.signOffName || senderName}
+                      From {letter.signOffName || (senderName && senderName.toLowerCase() !== 'your girlfriend' ? senderName : 'Nixie')}
                     </span>
                     <button
                       type="button"

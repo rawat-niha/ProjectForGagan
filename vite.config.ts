@@ -21,12 +21,12 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: './',
-          name: 'Midnight Post',
-          short_name: 'MidnightPost',
+          name: 'The NG Post',
+          short_name: 'TheNGPost',
           description:
-            'A cozy night-in sanctuary for private love letters, Open When envelopes, and shared memories.',
-          theme_color: '#120F17',
-          background_color: '#120F17',
+            'A warm, romantic sanctuary for private love letters, Open When envelopes, and shared memories.',
+          theme_color: '#FDF4F5',
+          background_color: '#FDF4F5',
           display: 'standalone',
           start_url: './',
           scope: './',

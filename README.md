@@ -1,4 +1,4 @@
-# Midnight Post
+# The NG Post
 
 A cozy night-in sanctuary for private love letters, **Open When** envelopes, and a shared photo scrapbook—hosted **100% free on GitHub Pages** with your letters stored privately in your own **Google Doc** (never checked into GitHub).
 

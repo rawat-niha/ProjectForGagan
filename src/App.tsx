@@ -255,7 +255,7 @@ export default function App() {
             }}
             className="font-display text-xl font-semibold tracking-tight text-[#431A26] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Midnight Post
+            The NG Post
           </button>
 
           {authStatus.isWriter ? (
@@ -393,7 +393,7 @@ export default function App() {
       <footer className="mx-auto max-w-6xl border-t border-[#EBC6D0] px-6 py-8 text-xs text-[#855262]">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <span className="font-display italic text-[#6B2B3E]">
-            Midnight Post · Private Letters &amp; Shared Memories
+            The NG Post · Private Letters &amp; Shared Memories
           </span>
           <span>
             {authStatus.isWriter

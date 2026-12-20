@@ -40,7 +40,7 @@ export function PWAInstallButton() {
             <div className="w-full max-w-md rounded-2xl border border-[#ECCBD3] bg-[#FFFBF8] p-6 shadow-[0_24px_56px_rgba(96,20,42,0.22)]">
               <div className="flex items-start justify-between gap-4">
                 <h3 className="font-display text-xl font-medium text-[#431A26]">
-                  Add Midnight Post to Home Screen
+                  Add The NG Post to Home Screen
                 </h3>
                 <button
                   type="button"
@@ -55,7 +55,7 @@ export function PWAInstallButton() {
                 <li>1. Tap the Safari Share button at the bottom of your screen.</li>
                 <li>2. Scroll down and select Add to Home Screen.</li>
                 <li>
-                  3. Open Midnight Post from your home screen for quick access anytime.
+                  3. Open The NG Post from your home screen for quick access anytime.
                 </li>
               </ol>
               <button

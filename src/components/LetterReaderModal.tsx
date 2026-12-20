@@ -369,7 +369,7 @@ export function LetterReaderModal({
                       src={letter.imageUrl}
                       alt="Attached letter photograph"
                       className="max-h-56 w-full object-cover"
-                      fallbackTitle="Midnight Post"
+                      fallbackTitle="The NG Post"
                     />
                   </div>
                 )}
@@ -395,7 +395,7 @@ export function LetterReaderModal({
                   <div className="mt-9 pt-4">
                     <p className="font-display text-xl italic text-[#B5354B]">{letter.signOff}</p>
                     <p className="mt-1 text-sm font-medium text-[#5A3240]">
-                      {letter.signOffName || senderName}
+                      {letter.signOffName || (senderName && senderName.toLowerCase() !== 'your girlfriend' ? senderName : 'Nixie')}
                     </p>
                   </div>
                 )}

@@ -1,4 +1,4 @@
-name: Deploy Midnight Post to GitHub Pages
+name: Deploy The NG Post to GitHub Pages
 
 on:
   push:

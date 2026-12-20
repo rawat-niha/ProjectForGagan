@@ -1,5 +1,5 @@
 /**
- * Midnight Post — Private Google Drive Folder, Docs & Gmail Bridge
+ * The NG Post — Private Google Drive Folder, Docs & Gmail Bridge
  *
  * All artifacts (letters Doc, private vault settings/passcodes JSON, and uploaded photos)
  * stay inside your private Google Drive folder (DRIVE_FOLDER_ID below).
@@ -11,7 +11,7 @@
  *    - Who has access: Anyone (your shared passcode & Writer PIN lock all letters/settings)
  * 3. Authorize Google Docs, Drive, and Gmail when prompted.
  * 4. Copy the Web App URL ending in /exec into GitHub repo variable VITE_APPS_SCRIPT_URL
- *    (or into Midnight Post -> Write -> Google Doc Setup).
+ *    (or into The NG Post -> Write -> Google Doc Setup).
  */
 
 const DRIVE_FOLDER_ID = '1Iuem4FDChG9-bNSRYq6GCRd4zjabCH9O';
@@ -74,7 +74,7 @@ function doGet() {
   const folderId = extractDriveId_(DRIVE_FOLDER_ID, /\/folders\/([a-zA-Z0-9_-]+)/);
   return jsonResponse_({
     ok: true,
-    service: 'Midnight Post Google Drive & Docs Bridge',
+    service: 'The NG Post Google Drive & Docs Bridge',
     configured: isConfigured_(),
     folderId: folderId,
   });
@@ -103,7 +103,11 @@ function doPost(e) {
         sharedCustomized: Boolean(vault.sharedCustomized),
         writerCustomized: Boolean(vault.writerCustomized),
         // Do not expose personal names before the shared passcode is verified
-        senderName: unlocked ? vault.senderName || 'Your Girlfriend' : '',
+        senderName: unlocked
+          ? vault.senderName && vault.senderName.toLowerCase() !== 'your girlfriend'
+            ? vault.senderName
+            : 'Nixie'
+          : '',
         boyfriendName: unlocked ? vault.boyfriendName || 'My Love' : '',
       });
     }
@@ -147,7 +151,10 @@ function doPost(e) {
           isWriter: matchedWriter,
           sharedCustomized: Boolean(vault.sharedCustomized),
           writerCustomized: Boolean(vault.writerCustomized),
-          senderName: vault.senderName || 'Your Girlfriend',
+          senderName:
+            vault.senderName && vault.senderName.toLowerCase() !== 'your girlfriend'
+              ? vault.senderName
+              : 'Nixie',
           boyfriendName: vault.boyfriendName || 'My Love',
         },
       });
@@ -203,7 +210,10 @@ function doPost(e) {
           isWriter: Boolean(session.isWriter),
           sharedCustomized: Boolean(vault.sharedCustomized),
           writerCustomized: Boolean(vault.writerCustomized),
-          senderName: vault.senderName || 'Your Girlfriend',
+          senderName:
+            vault.senderName && vault.senderName.toLowerCase() !== 'your girlfriend'
+              ? vault.senderName
+              : 'Nixie',
           boyfriendName: vault.boyfriendName || 'My Love',
         },
       });
@@ -386,7 +396,10 @@ function doPost(e) {
     if (action === 'getSettings') {
       const doc = getOrCreateLettersDoc_(vault);
       return jsonResponse_({
-        senderName: vault.senderName || 'Your Girlfriend',
+        senderName:
+          vault.senderName && vault.senderName.toLowerCase() !== 'your girlfriend'
+            ? vault.senderName
+            : 'Nixie',
         boyfriendName: vault.boyfriendName || 'My Love',
         boyfriendEmail: vault.boyfriendEmail || '',
         sharedCustomized: Boolean(vault.sharedCustomized),
@@ -592,7 +605,7 @@ function getVaultFile_() {
     writerPinHash: makeHash_('2468'),
     sharedCustomized: false,
     writerCustomized: false,
-    senderName: 'Your Girlfriend',
+    senderName: 'Nixie',
     boyfriendName: 'My Love',
     boyfriendEmail: '',
     lettersDocId: '',
@@ -1018,7 +1031,7 @@ function deleteLetterFromDoc_(vault, id) {
 
 function seedStarterLettersInDoc_(doc) {
   writeDocLines_(doc, [
-    'Midnight Post — Private Letters Archive',
+    'The NG Post — Private Letters Archive',
     'Write letters from the web app, or add letter blocks below.',
   ]);
 }
@@ -1034,7 +1047,10 @@ function sendLetterEmail_(vault, title, kind, openWhenPrompt, appUrl) {
     };
   }
 
-  const sender = vault.senderName || 'Your Girlfriend';
+  const sender =
+    vault.senderName && vault.senderName.toLowerCase() !== 'your girlfriend'
+      ? vault.senderName
+      : 'Nixie';
   const boyfriend = vault.boyfriendName || 'My Love';
   const subject =
     kind === 'open_when'
@@ -1049,23 +1065,23 @@ function sendLetterEmail_(vault, title, kind, openWhenPrompt, appUrl) {
   const linkLine = appUrl
     ? '<p style="margin:24px 0 0;"><a href="' +
       appUrl +
-      '" style="display:inline-block;background:#F2B866;color:#120F17;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600;font-family:sans-serif;font-size:14px;">Open Your Letter</a></p>'
+      '" style="display:inline-block;background:#B82E4B;color:#FFFFFF;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:600;font-family:sans-serif;font-size:14px;">Open Your Letter</a></p>'
     : '';
 
   const htmlBody =
-    '<div style="background:#120F17;padding:32px 20px;font-family:Georgia,serif;color:#F5EFE6;">' +
-    '<div style="max-width:520px;margin:0 auto;background:#1B1622;border:1px solid #31293C;border-radius:14px;padding:28px;">' +
-    '<p style="margin:0 0 10px;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#F2B866;font-family:sans-serif;">Midnight Post</p>' +
-    '<h1 style="margin:0 0 14px;font-size:24px;font-weight:500;color:#F5EFE6;">' +
+    '<div style="background:#FDF4F5;padding:32px 20px;font-family:Georgia,serif;color:#431A26;">' +
+    '<div style="max-width:520px;margin:0 auto;background:#FFFBF8;border:1px solid #ECCBD3;border-radius:18px;padding:28px;">' +
+    '<p style="margin:0 0 10px;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#B82E4B;font-family:sans-serif;">The NG Post</p>' +
+    '<h1 style="margin:0 0 14px;font-size:24px;font-weight:500;color:#431A26;">' +
     headline +
     '</h1>' +
-    '<p style="margin:0;font-size:15px;line-height:1.7;color:#D6CCDE;font-family:sans-serif;">Dear ' +
+    '<p style="margin:0;font-size:15px;line-height:1.7;color:#5C2F3E;font-family:sans-serif;">Dear ' +
     boyfriend +
     ', ' +
     sender +
     ' just left a new ' +
     (kind === 'open_when' ? 'sealed Open When envelope' : 'letter') +
-    ' waiting for you under the fairy lights.</p>' +
+    ' waiting for you.</p>' +
     linkLine +
     '</div></div>';
 

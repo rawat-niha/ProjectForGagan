@@ -627,7 +627,7 @@ export function WriterDeskView({
                 type="text"
                 value={signOffName}
                 onChange={(e) => setSignOffName(e.target.value)}
-                placeholder={settings?.senderName || 'Your Girlfriend'}
+                placeholder={settings?.senderName && settings.senderName.toLowerCase() !== 'your girlfriend' ? settings.senderName : 'Nixie'}
                 className={`${inputCls} mt-2`}
               />
             </div>
@@ -1392,7 +1392,7 @@ export function WriterDeskView({
               <pre className="mt-3 overflow-x-auto rounded-xl border border-[#E5BFC9] bg-[#FFF5F7] p-3 text-[11px] leading-relaxed text-[#5C2F3E]">
 {`=== LETTER ===
 SignOff: Always yours,
-SignOffName: Your Girlfriend
+SignOffName: Nixie
 
 Your paragraphs here...
 === END ===`}

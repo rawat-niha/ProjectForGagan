@@ -20,7 +20,7 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!passcode.trim()) {
-      setError('Enter your passcode to open Midnight Post.');
+      setError('Enter your passcode to open The NG Post.');
       return;
     }
 
@@ -52,7 +52,7 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
             src={MEDIA.bowEnvelopeHero}
             alt="Cream love letter envelope with a pink bow and red heart wax seal"
             className="h-full w-full object-cover object-center"
-            fallbackTitle="Midnight Post"
+            fallbackTitle="The NG Post"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#431A26]/70 via-[#431A26]/10 to-transparent" />
           <div className="absolute right-7 bottom-7 left-7">
@@ -75,12 +75,12 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
           </div>
 
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[#431A26] sm:text-4xl [text-wrap:balance]">
-            Midnight Post
+            The NG Post
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[#6E4050]">
             {boyfriendName
               ? `Welcome home, ${boyfriendName}. Enter your passcode to continue.`
-              : 'Enter your passcode to open Midnight Post.'}
+              : 'Enter your passcode to open The NG Post.'}
           </p>
 
           <form onSubmit={handleSubmit} className="mt-7 space-y-4">
