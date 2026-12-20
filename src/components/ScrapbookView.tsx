@@ -1,5 +1,6 @@
-import { Camera, Trash2, X } from 'lucide-react';
+import { Camera, Heart, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { MEDIA } from '../assets/media';
 import type { Memory } from '../types';
 import { ResilientImage } from './ResilientImage';
 
@@ -29,48 +30,60 @@ export function ScrapbookView({
 
   return (
     <div className="space-y-10">
-      <section className="flex flex-col justify-between gap-4 border-b border-[#31293C] pb-6 sm:flex-row sm:items-end">
+      {/* Romantic Postage Stamps Scrapbook Banner */}
+      <section
+        className="flex flex-col justify-between gap-4 overflow-hidden rounded-3xl border border-[#ECCBD3] p-6 shadow-[0_12px_32px_rgba(148,48,74,0.1)] sm:flex-row sm:items-end sm:p-9"
+        style={{
+          backgroundImage: `linear-gradient(100deg, rgba(255, 250, 248, 0.92) 0%, rgba(255, 243, 246, 0.84) 60%, rgba(255, 240, 244, 0.56) 100%), url(${MEDIA.loveStampsBg})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }}
+      >
         <div>
-          <p className="text-xs tracking-wider text-[#F2B866]">Shared Scrapbook</p>
-          <h1 className="mt-2 font-display text-3xl font-medium tracking-tight text-[#F5EFE6] [text-wrap:balance]">
+          <p className="text-xs font-medium tracking-wide text-[#B82E4B]">Shared Scrapbook</p>
+          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#431A26] sm:text-4xl [text-wrap:balance]">
             Moments &amp; Photographs
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#A89BB2]">
-            A quiet keepsake wall for snapshots, inside jokes, and late-night walks together.
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#5C2F3E] sm:text-base">
+            A keepsake album for favorite snapshots, inside jokes, and all the little days together.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onGoToAddMemory}
-          className="inline-flex items-center gap-2 rounded-lg border border-[#F2B866]/40 bg-[#F2B866]/10 px-4 py-2 text-sm font-medium text-[#FBE2A8] transition-colors hover:bg-[#F2B866]/20 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Camera className="h-4 w-4" aria-hidden="true" />
-          Add Memory
-        </button>
+        {isWriter && (
+          <button
+            type="button"
+            onClick={onGoToAddMemory}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#B82E4B] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_6px_16px_rgba(184,46,75,0.22)] transition-colors hover:bg-[#98223C] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Camera className="h-4 w-4" aria-hidden="true" />
+            Add Memory
+          </button>
+        )}
       </section>
 
       {memories.length === 0 ? (
-        <div className="rounded-2xl border border-[#31293C] bg-[#1B1622] p-10 text-center">
-          <Camera className="mx-auto mb-3 h-7 w-7 text-[#F2B866]/70" aria-hidden="true" />
-          <p className="font-display text-lg text-[#F5EFE6]">Your scrapbook is waiting</p>
-          <p className="mt-2 text-sm text-[#A89BB2]">
-            Add your first photo and memory note from the Writer Desk anytime.
+        <div className="love-card rounded-3xl p-10 text-center">
+          <Heart className="mx-auto mb-3 h-7 w-7 text-[#D96B84]" aria-hidden="true" />
+          <p className="font-display text-lg font-medium text-[#431A26]">
+            Your scrapbook is waiting
+          </p>
+          <p className="mt-2 text-sm text-[#7B4B5A]">
+            Favorite photos and memory notes will be tucked safely onto this page.
           </p>
         </div>
       ) : (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-7 md:grid-cols-2 lg:grid-cols-3">
           {memories.map((mem, idx) => (
             <figure
               key={mem.id}
-              className="group flex flex-col overflow-hidden rounded-2xl border border-[#31293C] bg-[#1B1622] transition-colors hover:border-[#F2B866]/45"
+              className="group flex flex-col rounded-2xl border border-[#ECCBD3] bg-[#FFFDFB] p-3 pb-5 shadow-[0_12px_28px_rgba(148,48,74,0.1)] transition-transform duration-200 hover:-translate-y-1"
             >
               <button
                 type="button"
                 onClick={() => setSelected(mem)}
-                className="block overflow-hidden text-left cursor-pointer"
+                className="relative block overflow-hidden rounded-xl text-left cursor-pointer"
               >
-                <div className="aspect-[4/3] w-full overflow-hidden bg-[#120F17]">
+                <div className="aspect-[4/3] w-full overflow-hidden bg-[#FCEEF2]">
                   <ResilientImage
                     src={mem.imageUrl}
                     alt={mem.title}
@@ -80,11 +93,11 @@ export function ScrapbookView({
                 </div>
               </button>
 
-              <figcaption className="flex flex-1 flex-col justify-between p-5">
+              <figcaption className="flex flex-1 flex-col justify-between px-2 pt-4">
                 <div>
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#A89BB2] tabular-nums">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#855262] tabular-nums">
                     <span>
-                      Fig. {idx + 1} · {mem.memoryDate}
+                      No. {idx + 1} · {mem.memoryDate}
                     </span>
                     {isWriter && (
                       <div>
@@ -96,14 +109,14 @@ export function ScrapbookView({
                                 await onDeleteMemory(mem.id);
                                 setConfirmDeleteId(null);
                               }}
-                              className="font-medium text-[#F48C8C] hover:underline cursor-pointer"
+                              className="font-medium text-[#B91C1C] hover:underline cursor-pointer"
                             >
                               Confirm
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
-                              className="text-[#A89BB2] hover:text-[#F5EFE6] cursor-pointer"
+                              className="text-[#855262] hover:text-[#431A26] cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -113,7 +126,7 @@ export function ScrapbookView({
                             type="button"
                             onClick={() => setConfirmDeleteId(mem.id)}
                             aria-label="Delete memory"
-                            className="rounded p-1 text-[#A89BB2] hover:text-[#F48C8C] cursor-pointer"
+                            className="rounded p-1 text-[#855262] hover:text-[#B91C1C] cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -121,11 +134,11 @@ export function ScrapbookView({
                       </div>
                     )}
                   </div>
-                  <h3 className="mt-2 font-display text-lg font-medium text-[#F5EFE6]">
+                  <h3 className="mt-2 font-display text-lg font-semibold text-[#431A26]">
                     {mem.title}
                   </h3>
                   {mem.caption && (
-                    <p className="mt-1.5 text-sm leading-relaxed text-[#A89BB2]">{mem.caption}</p>
+                    <p className="mt-1.5 text-sm leading-relaxed text-[#6B3E4C]">{mem.caption}</p>
                   )}
                 </div>
               </figcaption>
@@ -134,29 +147,36 @@ export function ScrapbookView({
         </div>
       )}
 
-      {/* Lightbox Modal */}
+      {/* Keepsake Lightbox Modal framed with romantic postage stamps */}
       {selected && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
+          style={{
+            backgroundImage: `linear-gradient(180deg, rgba(255, 240, 244, 0.72), rgba(252, 228, 236, 0.74)), url(${MEDIA.loveStampsBg})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+          }}
           role="dialog"
           aria-modal="true"
           onClick={(e) => {
             if (e.target === e.currentTarget) setSelected(null);
           }}
         >
-          <div className="w-full max-w-3xl overflow-hidden rounded-2xl border border-[#31293C] bg-[#1B1622] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#31293C] px-6 py-4">
-              <div className="text-xs text-[#A89BB2] tabular-nums">{selected.memoryDate}</div>
+          <div className="w-full max-w-3xl overflow-hidden rounded-3xl border border-[#E5B8C4] bg-[#FFFDFB] shadow-[0_28px_70px_rgba(96,20,42,0.28)]">
+            <div className="flex items-center justify-between border-b border-[#F0D6DC] px-6 py-4">
+              <div className="text-xs font-medium text-[#855262] tabular-nums">
+                {selected.memoryDate}
+              </div>
               <button
                 type="button"
                 onClick={() => setSelected(null)}
                 aria-label="Close lightbox"
-                className="rounded-lg p-1.5 text-[#A89BB2] hover:bg-[#221C2B] hover:text-[#F5EFE6] cursor-pointer"
+                className="rounded-lg p-1.5 text-[#855262] hover:bg-[#FCECEF] hover:text-[#431A26] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="bg-[#120F17]">
+            <div className="bg-[#FFF5F7]">
               <ResilientImage
                 src={selected.imageUrl}
                 alt={selected.title}
@@ -165,9 +185,11 @@ export function ScrapbookView({
               />
             </div>
             <div className="p-6">
-              <h3 className="font-display text-xl font-medium text-[#F5EFE6]">{selected.title}</h3>
+              <h3 className="font-display text-xl font-semibold text-[#431A26]">
+                {selected.title}
+              </h3>
               {selected.caption && (
-                <p className="mt-2 text-sm leading-relaxed text-[#D6CCDE]">{selected.caption}</p>
+                <p className="mt-2 text-sm leading-relaxed text-[#5C2F3E]">{selected.caption}</p>
               )}
             </div>
           </div>

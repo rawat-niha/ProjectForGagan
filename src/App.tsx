@@ -1,5 +1,6 @@
 import { Lock, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { MEDIA } from './assets/media';
 import { LetterReaderModal } from './components/LetterReaderModal';
 import { LettersView } from './components/LettersView';
 import { OpenWhenView } from './components/OpenWhenView';
@@ -235,22 +236,30 @@ export default function App() {
   ];
 
   return (
-    <div className="relative min-h-screen bg-[#120F17] text-[#F5EFE6]">
+    <div
+      className="relative min-h-screen text-[#431A26]"
+      style={{
+        backgroundImage: `linear-gradient(180deg, rgba(255, 246, 247, 0.86) 0%, rgba(253, 240, 243, 0.84) 100%), url(${MEDIA.heartsSketchBg})`,
+        backgroundSize: '520px auto',
+        backgroundRepeat: 'repeat',
+        backgroundAttachment: 'fixed',
+      }}
+    >
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="border-b border-[#31293C] bg-[#120F17]/95">
+      <header className="sticky top-0 z-30 border-b border-[#EBC6D0] bg-[#FFFBF8]/92 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
           <button
             type="button"
             onClick={() => {
               if (!authStatus.isWriter) setActiveView('letters');
             }}
-            className="font-display text-xl font-medium tracking-tight text-[#F5EFE6] whitespace-nowrap shrink-0 cursor-pointer"
+            className="font-display text-xl font-semibold tracking-tight text-[#431A26] whitespace-nowrap shrink-0 cursor-pointer"
           >
             Midnight Post
           </button>
 
           {authStatus.isWriter ? (
-            <div className="text-xs font-medium tracking-wider text-[#FBE2A8] whitespace-nowrap">
+            <div className="text-xs font-semibold tracking-wide text-[#B82E4B] whitespace-nowrap">
               Writer Desk
             </div>
           ) : (
@@ -265,14 +274,14 @@ export default function App() {
                   onClick={() => setActiveView(item.id)}
                   className={`inline-flex items-center gap-2 border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     activeView === item.id
-                      ? 'border-[#F2B866] text-[#FBE2A8]'
-                      : 'border-transparent text-[#A89BB2] hover:text-[#F5EFE6]'
+                      ? 'border-[#B82E4B] text-[#B82E4B]'
+                      : 'border-transparent text-[#7B4B5A] hover:text-[#431A26]'
                   }`}
                 >
                   <span>{item.label}</span>
                   {item.badge > 0 && (
                     <span
-                      className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F2B866] px-1 text-[10px] font-bold leading-none text-[#120F17] tabular-nums"
+                      className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#B82E4B] px-1 text-[10px] font-bold leading-none text-white tabular-nums"
                       aria-label={`${item.badge} unread`}
                     >
                       {item.badge}
@@ -287,9 +296,9 @@ export default function App() {
             <button
               type="button"
               onClick={handleLock}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#31293C] bg-[#1B1622] px-4 py-2 text-xs font-medium text-[#D6CCDE] transition-colors hover:border-[#F2B866]/50 hover:text-[#F5EFE6] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl border border-[#E5B8C4] bg-[#FFF5F7] px-4 py-2 text-xs font-medium text-[#6B2B3E] transition-colors hover:border-[#B82E4B] hover:bg-[#FFEBEF] hover:text-[#431A26] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Lock className="h-3.5 w-3.5 text-[#F2B866]" aria-hidden="true" />
+              <Lock className="h-3.5 w-3.5 text-[#B82E4B]" aria-hidden="true" />
               Lock
             </button>
           </div>
@@ -298,7 +307,7 @@ export default function App() {
         {!authStatus.isWriter && (
           <nav
             aria-label="Mobile Navigation"
-            className="flex items-center justify-around border-t border-[#31293C] px-4 py-2.5 text-xs font-medium md:hidden"
+            className="flex items-center justify-around border-t border-[#F0D3DA] px-4 py-2.5 text-xs font-medium md:hidden"
           >
             {readerNavItems.map((item) => (
               <button
@@ -306,13 +315,13 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveView(item.id)}
                 className={`inline-flex items-center gap-1.5 px-2 py-1 whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeView === item.id ? 'text-[#FBE2A8]' : 'text-[#A89BB2]'
+                  activeView === item.id ? 'font-semibold text-[#B82E4B]' : 'text-[#7B4B5A]'
                 }`}
               >
                 <span>{item.label}</span>
                 {item.badge > 0 && (
                   <span
-                    className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F2B866] px-1 text-[10px] font-bold leading-none text-[#120F17] tabular-nums"
+                    className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#B82E4B] px-1 text-[10px] font-bold leading-none text-white tabular-nums"
                     aria-label={`${item.badge} unread`}
                   >
                     {item.badge}
@@ -326,7 +335,7 @@ export default function App() {
 
       <main className="mx-auto max-w-6xl px-6 py-10 sm:py-12">
         {loadingData && letters.length === 0 && !authStatus.isWriter ? (
-          <div className="rounded-2xl border border-[#31293C] bg-[#1B1622] p-12 text-center text-sm text-[#A89BB2]">
+          <div className="love-card rounded-3xl p-12 text-center text-sm text-[#7B4B5A]">
             Opening your letters...
           </div>
         ) : authStatus.isWriter ? (
@@ -381,9 +390,11 @@ export default function App() {
         )}
       </main>
 
-      <footer className="mx-auto max-w-6xl border-t border-[#31293C] px-6 py-8 text-xs text-[#A89BB2]">
+      <footer className="mx-auto max-w-6xl border-t border-[#EBC6D0] px-6 py-8 text-xs text-[#855262]">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-          <span>Midnight Post · Private Letters &amp; Shared Memories</span>
+          <span className="font-display italic text-[#6B2B3E]">
+            Midnight Post · Private Letters &amp; Shared Memories
+          </span>
           <span>
             {authStatus.isWriter
               ? 'Signed in as writer. Lock anytime to return to the passcode screen.'
@@ -393,8 +404,8 @@ export default function App() {
       </footer>
 
       {!isOnline && (
-        <div className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-lg border border-[#F2B866]/40 bg-[#1B1622] px-3.5 py-2 text-xs text-[#FBE2A8] shadow-xl">
-          <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+        <div className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-xl border border-[#E5B8C4] bg-[#FFFBF8] px-3.5 py-2 text-xs font-medium text-[#7A2840] shadow-lg">
+          <WifiOff className="h-3.5 w-3.5 text-[#B82E4B]" aria-hidden="true" />
           <span>Offline — Reading saved letters</span>
         </div>
       )}

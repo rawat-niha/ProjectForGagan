@@ -14,11 +14,11 @@ export function ResilientImage({ src, alt, className = '', fallbackTitle }: Resi
   if (failed || !src) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#221C2B] via-[#1B1622] to-[#120F17] p-6 text-center ${className}`}
+        className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#FDE8EE] via-[#FFF6F2] to-[#F7D7DF] p-6 text-center ${className}`}
       >
-        <ImageIcon className="mb-2 h-6 w-6 text-[#F2B866]/70" aria-hidden="true" />
+        <ImageIcon className="mb-2 h-6 w-6 text-[#B82E4B]/65" aria-hidden="true" />
         {fallbackTitle && (
-          <span className="font-display text-sm text-[#D6CCDE]">{fallbackTitle}</span>
+          <span className="font-display text-sm text-[#6B2B3E]">{fallbackTitle}</span>
         )}
       </div>
     );

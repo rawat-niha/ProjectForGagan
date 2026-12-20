@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Lock } from 'lucide-react';
+import { Eye, EyeOff, Heart, Lock } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { MEDIA } from '../assets/media';
 import { unlockSanctuary } from '../services/sanctuaryApi';
@@ -20,7 +20,7 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!passcode.trim()) {
-      setError('Enter your shared secret passcode to open the letters.');
+      setError('Enter your passcode to open Midnight Post.');
       return;
     }
 
@@ -38,60 +38,46 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center px-6 py-12">
-      <svg
-        className="pointer-events-none absolute top-0 left-0 h-28 w-full opacity-80"
-        viewBox="0 0 1200 120"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <path
-          d="M0,18 Q200,72 400,26 T800,34 T1200,18"
-          fill="none"
-          stroke="rgba(242, 184, 102, 0.25)"
-          strokeWidth="1.5"
-        />
-        {[120, 260, 400, 560, 720, 880, 1040].map((cx, i) => {
-          const cy = i % 2 === 0 ? 44 : 28;
-          return (
-            <g key={cx}>
-              <circle cx={cx} cy={cy} r="14" fill="rgba(242, 184, 102, 0.14)" />
-              <circle cx={cx} cy={cy} r="3.5" fill="#FBE2A8" />
-            </g>
-          );
-        })}
-      </svg>
-
-      <div className="grid w-full max-w-4xl overflow-hidden rounded-2xl border border-[#31293C] bg-[#1B1622] shadow-2xl md:grid-cols-2">
-        <div className="relative hidden min-h-[420px] md:block">
+    <div
+      className="relative flex min-h-screen flex-col items-center justify-center px-6 py-12"
+      style={{
+        backgroundImage: `linear-gradient(180deg, rgba(255, 236, 240, 0.72) 0%, rgba(253, 224, 232, 0.68) 100%), url(${MEDIA.heartSunburstBg})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }}
+    >
+      <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-[#E7B5C2] bg-[#FFFBF8] shadow-[0_30px_70px_rgba(128,24,48,0.22)] md:grid-cols-2">
+        <div className="relative hidden min-h-[460px] md:block">
           <ResilientImage
-            src={MEDIA.heroDesk}
-            alt="Cozy wooden desk illuminated by warm evening fairy lights"
-            className="h-full w-full object-cover"
+            src={MEDIA.bowEnvelopeHero}
+            alt="Cream love letter envelope with a pink bow and red heart wax seal"
+            className="h-full w-full object-cover object-center"
             fallbackTitle="Midnight Post"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#120F17]/90 via-[#120F17]/25 to-transparent" />
-          <div className="absolute right-6 bottom-6 left-6">
-            <p className="text-xs tracking-wider text-[#F2B866]">Private Correspondence</p>
-            <p className="mt-1 font-display text-lg text-[#F5EFE6]">
-              Warm letters waiting under quiet lights, ready whenever you want to read.
+          <div className="absolute inset-0 bg-gradient-to-t from-[#431A26]/70 via-[#431A26]/10 to-transparent" />
+          <div className="absolute right-7 bottom-7 left-7">
+            <p className="text-xs font-medium tracking-wide text-[#FFE0E8]">Private Love Letters</p>
+            <p className="mt-1 font-display text-xl leading-snug text-[#FFFBF8] italic">
+              Kept warm and waiting, whenever you want to read a piece of my heart.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-col justify-center p-8 sm:p-10">
-          <div className="mb-6 flex items-center gap-2.5 text-sm text-[#F2B866]">
-            <Lock
-              className={`h-4 w-4 transition-transform ${submitting ? 'animate-pulse scale-110' : ''}`}
+        <div className="flex flex-col justify-center bg-[#FFFBF8] p-8 sm:p-11">
+          <div className="mb-5 flex items-center gap-2 text-xs font-medium tracking-wide text-[#B82E4B]">
+            <Heart
+              className={`h-4 w-4 fill-[#B82E4B] transition-transform ${
+                submitting ? 'scale-110 animate-pulse' : ''
+              }`}
               aria-hidden="true"
             />
-            <span>{submitting ? 'Opening your sanctuary...' : 'Private Sanctuary'}</span>
+            <span>{submitting ? 'Opening our keepsake box...' : 'Private Sanctuary'}</span>
           </div>
 
-          <h1 className="font-display text-3xl font-medium tracking-tight text-[#F5EFE6] [text-wrap:balance]">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#431A26] sm:text-4xl [text-wrap:balance]">
             Midnight Post
           </h1>
-          <p className="mt-3 text-sm leading-relaxed text-[#A89BB2]">
+          <p className="mt-3 text-sm leading-relaxed text-[#6E4050]">
             {boyfriendName
               ? `Welcome home, ${boyfriendName}. Enter your passcode to continue.`
               : 'Enter your passcode to open Midnight Post.'}
@@ -99,10 +85,14 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
 
           <form onSubmit={handleSubmit} className="mt-7 space-y-4">
             <div>
-              <label htmlFor="shared-passcode" className="block text-xs font-medium text-[#D6CCDE]">
+              <label htmlFor="shared-passcode" className="block text-xs font-medium text-[#5C2F3E]">
                 Passcode
               </label>
               <div className="relative mt-2">
+                <Lock
+                  className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#A76D7E]"
+                  aria-hidden="true"
+                />
                 <input
                   id="shared-passcode"
                   type={showPasscode ? 'text' : 'password'}
@@ -110,13 +100,13 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
                   onChange={(e) => setPasscode(e.target.value)}
                   placeholder="Enter passcode"
                   autoComplete="current-password"
-                  className="w-full rounded-lg border border-[#31293C] bg-[#120F17] py-3 pr-11 pl-4 text-sm text-[#F5EFE6] placeholder-[#6F647B] transition-colors focus:border-[#F2B866] focus:outline-none"
+                  className="w-full rounded-xl border border-[#E6C1CB] bg-[#FFF5F7] py-3 pr-11 pl-10 text-sm text-[#431A26] placeholder-[#A87A88] transition-colors focus:border-[#B82E4B] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPasscode((prev) => !prev)}
                   aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
-                  className="absolute inset-y-0 right-0 flex items-center px-3 text-[#A89BB2] hover:text-[#F5EFE6] cursor-pointer"
+                  className="absolute inset-y-0 right-0 flex items-center px-3 text-[#855262] hover:text-[#431A26] cursor-pointer"
                 >
                   {showPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -124,7 +114,7 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
             </div>
 
             {error && (
-              <p role="alert" className="text-xs text-[#F48C8C]">
+              <p role="alert" className="text-xs font-medium text-[#B91C1C]">
                 {error}
               </p>
             )}
@@ -132,13 +122,13 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
             <button
               type="submit"
               disabled={submitting}
-              className={`relative flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-lg bg-[#F2B866] px-4 py-3 text-sm font-semibold text-[#120F17] transition-all hover:bg-[#FBE2A8] disabled:cursor-wait ${
-                submitting ? 'unlock-shimmer bg-[#F7CE8C] shadow-[0_0_24px_rgba(242,184,102,0.35)]' : 'cursor-pointer'
+              className={`relative flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-xl bg-[#B82E4B] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(184,46,75,0.28)] transition-all hover:bg-[#98223C] disabled:cursor-wait ${
+                submitting ? 'unlock-shimmer bg-[#C93B59]' : 'cursor-pointer'
               }`}
             >
               {submitting ? (
                 <>
-                  <HeartFillLoader className="h-5 w-5 text-[#6D2337]" />
+                  <HeartFillLoader className="h-5 w-5 text-[#FFF3F6]" />
                   <span>Unlocking...</span>
                 </>
               ) : (
@@ -148,9 +138,9 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
           </form>
 
           {!sharedCustomized && (
-            <p className="mt-6 border-t border-[#31293C] pt-4 text-xs leading-relaxed text-[#A89BB2]">
+            <p className="mt-6 border-t border-[#F0D3DA] pt-4 text-xs leading-relaxed text-[#855262]">
               First visit? Starter reader passcode is{' '}
-              <span className="font-medium text-[#FBE2A8]">starlight</span>.
+              <span className="font-semibold text-[#B82E4B]">starlight</span>.
             </p>
           )}
         </div>

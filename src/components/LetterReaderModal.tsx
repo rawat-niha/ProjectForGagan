@@ -202,14 +202,14 @@ export function LetterReaderModal({
     >
       {/* Clean floating top controls */}
       <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 pb-4">
-        <div className="flex flex-wrap items-center gap-2 rounded-full bg-[#3A1F29]/75 px-3.5 py-1.5 text-xs text-[#FFF3F6] backdrop-blur-md tabular-nums shadow-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded-full bg-[#4A1C2A]/80 px-3.5 py-1.5 text-xs text-[#FFF3F6] backdrop-blur-md tabular-nums shadow-sm">
           <span>{formatLetterDate(letter.createdAt)}</span>
           <span aria-hidden="true">·</span>
           <span>{readMins} min read</span>
           {letter.kind === 'open_when' && letter.openWhenPrompt && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="text-[#FFD6DE]">{letter.openWhenPrompt}</span>
+              <span className="text-[#FFD6E0]">{letter.openWhenPrompt}</span>
             </>
           )}
         </div>
@@ -221,8 +221,8 @@ export function LetterReaderModal({
             aria-label={letter.isFavorited ? 'Remove from favorites' : 'Save to favorites'}
             className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium backdrop-blur-md shadow-sm transition-colors cursor-pointer ${
               letter.isFavorited
-                ? 'bg-[#B5354B] text-white hover:bg-[#9D2B3F]'
-                : 'bg-[#3A1F29]/75 text-[#FFF3F6] hover:bg-[#3A1F29]/90'
+                ? 'bg-[#B82E4B] text-white hover:bg-[#98223C]'
+                : 'bg-[#4A1C2A]/80 text-[#FFF3F6] hover:bg-[#4A1C2A]'
             }`}
           >
             <Heart
@@ -236,7 +236,7 @@ export function LetterReaderModal({
             type="button"
             onClick={onClose}
             aria-label="Close letter"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#3A1F29]/75 text-[#FFF3F6] backdrop-blur-md shadow-sm transition-colors hover:bg-[#3A1F29]/95 cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#4A1C2A]/80 text-[#FFF3F6] backdrop-blur-md shadow-sm transition-colors hover:bg-[#4A1C2A] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -452,7 +452,7 @@ export function LetterReaderModal({
             type="button"
             onClick={onPrev}
             disabled={!hasPrev}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#3A1F29]/75 px-3.5 py-1.5 text-xs font-medium text-[#FFF3F6] backdrop-blur-md shadow-sm transition-colors hover:bg-[#3A1F29]/95 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#4A1C2A]/80 px-3.5 py-1.5 text-xs font-medium text-[#FFF3F6] backdrop-blur-md shadow-sm transition-colors hover:bg-[#4A1C2A] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Newer letter
@@ -461,7 +461,7 @@ export function LetterReaderModal({
             type="button"
             onClick={onNext}
             disabled={!hasNext}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#3A1F29]/75 px-3.5 py-1.5 text-xs font-medium text-[#FFF3F6] backdrop-blur-md shadow-sm transition-colors hover:bg-[#3A1F29]/95 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#4A1C2A]/80 px-3.5 py-1.5 text-xs font-medium text-[#FFF3F6] backdrop-blur-md shadow-sm transition-colors hover:bg-[#4A1C2A] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
           >
             Older letter
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -474,13 +474,13 @@ export function LetterReaderModal({
               <button
                 type="button"
                 onClick={() => setConfirmingDelete(true)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#3A1F29]/75 px-3.5 py-1.5 text-xs font-medium text-[#FFD9E0] backdrop-blur-md shadow-sm hover:bg-[#7F1D1D] hover:text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#4A1C2A]/80 px-3.5 py-1.5 text-xs font-medium text-[#FFD9E3] backdrop-blur-md shadow-sm hover:bg-[#991B1B] hover:text-white cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Delete letter
               </button>
             ) : (
-              <div className="flex items-center gap-2 rounded-full bg-[#3A1F29]/90 px-3.5 py-1.5 backdrop-blur-md shadow-sm">
+              <div className="flex items-center gap-2 rounded-full bg-[#4A1C2A]/92 px-3.5 py-1.5 backdrop-blur-md shadow-sm">
                 <span className="text-xs text-[#FFF3F6]">Remove permanently?</span>
                 <button
                   type="button"
@@ -490,7 +490,7 @@ export function LetterReaderModal({
                     await onDelete(letter.id);
                     setDeleting(false);
                   }}
-                  className="rounded-full bg-[#991B1B] px-3 py-1 text-xs font-medium text-white hover:bg-[#B91C1C] cursor-pointer"
+                  className="rounded-full bg-[#B91C1C] px-3 py-1 text-xs font-medium text-white hover:bg-[#991B1B] cursor-pointer"
                 >
                   {deleting ? 'Removing...' : 'Confirm'}
                 </button>

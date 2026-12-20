@@ -7,18 +7,27 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
+    --bg-canvas: #fdf4f5;
+    --bg-paper: #fffbf8;
+    --bg-blush: #fcecef;
+    --ink-primary: #431a26;
+    --ink-body: #5c2f3e;
+    --ink-muted: #855262;
+    --border-rose: #eccbd3;
+    --accent-crimson: #b82e4b;
+    --accent-crimson-hover: #98223c;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #120f17;
-    color: #f5efe6;
+    background-color: #fdf4f5;
+    color: #431a26;
     min-height: 100vh;
     background-image:
-      radial-gradient(ellipse 75% 42% at 50% -10%, rgba(242, 184, 102, 0.11), transparent 70%),
-      radial-gradient(circle at 15% 18%, rgba(251, 226, 168, 0.045), transparent 38%),
-      radial-gradient(circle at 85% 12%, rgba(242, 184, 102, 0.05), transparent 36%);
+      radial-gradient(ellipse 75% 42% at 50% -10%, rgba(235, 132, 155, 0.22), transparent 72%),
+      radial-gradient(circle at 12% 20%, rgba(255, 224, 232, 0.55), transparent 42%),
+      radial-gradient(circle at 88% 12%, rgba(248, 198, 210, 0.4), transparent 40%);
   }
 
   h1,
@@ -29,26 +38,37 @@
   }
 }
 
-.fairy-strand {
-  background-image: radial-gradient(circle, rgba(251, 226, 168, 0.85) 0%, rgba(242, 184, 102, 0.28) 45%, transparent 72%);
+/* Soft Romantic Cards */
+.love-card {
+  background-color: #fffbf8;
+  border: 1px solid #eccbd3;
+  box-shadow: 0 10px 30px rgba(148, 48, 74, 0.08);
+}
+
+.love-card-unread {
+  background-color: #fff0f4;
+  border: 1px solid #d96b84;
+  box-shadow:
+    0 12px 32px rgba(184, 46, 75, 0.14),
+    inset 0 0 0 1px rgba(217, 107, 132, 0.18);
 }
 
 /* Romantic Stationery & Real-Letter Tactile Animations */
 .stationery-paper {
-  background-color: #fffaf4;
+  background-color: #fffaf5;
   background-image:
-    linear-gradient(180deg, rgba(181, 53, 75, 0.035) 0%, transparent 12%, transparent 88%, rgba(181, 53, 75, 0.04) 100%),
+    linear-gradient(180deg, rgba(184, 46, 75, 0.04) 0%, transparent 12%, transparent 88%, rgba(184, 46, 75, 0.045) 100%),
     repeating-linear-gradient(
       180deg,
       transparent 0px,
       transparent 31px,
-      rgba(196, 128, 145, 0.14) 31px,
-      rgba(196, 128, 145, 0.14) 32px
+      rgba(205, 132, 150, 0.15) 31px,
+      rgba(205, 132, 150, 0.15) 32px
     );
   box-shadow:
-    0 24px 55px rgba(58, 16, 30, 0.28),
-    0 4px 12px rgba(58, 16, 30, 0.14),
-    inset 0 0 0 1px rgba(196, 128, 145, 0.28);
+    0 24px 55px rgba(96, 20, 42, 0.24),
+    0 4px 12px rgba(96, 20, 42, 0.12),
+    inset 0 0 0 1px rgba(212, 138, 155, 0.32);
 }
 
 .stationery-perspective {
@@ -186,7 +206,7 @@
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(255, 250, 240, 0.45),
+    rgba(255, 240, 244, 0.42),
     transparent
   );
   animation: buttonShimmer 1.6s ease-in-out infinite;
