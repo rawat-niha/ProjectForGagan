@@ -394,7 +394,9 @@ export function LetterReaderModal({
                 {isLastPage && (
                   <div className="mt-9 pt-4">
                     <p className="font-display text-xl italic text-[#B5354B]">{letter.signOff}</p>
-                    <p className="mt-1 text-sm font-medium text-[#5A3240]">{senderName}</p>
+                    <p className="mt-1 text-sm font-medium text-[#5A3240]">
+                      {letter.signOffName || senderName}
+                    </p>
                   </div>
                 )}
               </div>

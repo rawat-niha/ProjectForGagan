@@ -161,7 +161,7 @@ export function getCachedSanctuarySnapshot(): {
     const visibleLetters = store.unlocked
       ? store.letters.map((l) =>
           l.kind === 'open_when' && l.isSealed
-            ? { ...l, title: 'Sealed Envelope', body: '', signOff: '', imageUrl: null }
+            ? { ...l, title: 'Sealed Envelope', body: '', signOff: '', signOffName: '', imageUrl: null }
             : l,
         )
       : [];
@@ -437,7 +437,7 @@ export async function fetchSanctuaryData(): Promise<{
     const store = loadLocalStore();
     const visibleLetters = store.letters.map((l) =>
       l.kind === 'open_when' && l.isSealed
-        ? { ...l, title: 'Sealed Envelope', body: '', signOff: '', imageUrl: null }
+        ? { ...l, title: 'Sealed Envelope', body: '', signOff: '', signOffName: '', imageUrl: null }
         : l,
     );
     return {
@@ -536,6 +536,7 @@ export async function publishLetter(input: {
   title: string;
   body: string;
   signOff: string;
+  signOffName?: string;
   kind: 'letter' | 'open_when';
   openWhenPrompt: string | null;
   imageUrl: string | null;
@@ -548,6 +549,7 @@ export async function publishLetter(input: {
       title: input.title.trim(),
       body: input.body.trim(),
       signOff: input.signOff.trim() || 'Always yours,',
+      signOffName: input.signOffName?.trim() || '',
       kind: input.kind,
       openWhenPrompt: input.kind === 'open_when' ? input.openWhenPrompt : null,
       isSealed: input.kind === 'open_when',

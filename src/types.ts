@@ -5,6 +5,7 @@ export interface Letter {
   title: string;
   body: string;
   signOff: string;
+  signOffName?: string;
   kind: LetterKind;
   openWhenPrompt: string | null;
   isSealed: boolean;

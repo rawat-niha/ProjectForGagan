@@ -109,6 +109,7 @@ export function WriterDeskView({
   const [openWhenPrompt, setOpenWhenPrompt] = useState('');
   const [body, setBody] = useState('');
   const [signOff, setSignOff] = useState('Always yours,');
+  const [signOffName, setSignOffName] = useState('');
   const [letterImage, setLetterImage] = useState<string | null>(null);
   const [sendNotifications, setSendNotifications] = useState(true);
   const [publishing, setPublishing] = useState(false);
@@ -156,6 +157,7 @@ export function WriterDeskView({
       const data = await getWriterSettings();
       setSettings(data);
       setSenderName(data.senderName);
+      setSignOffName((prev) => prev || data.senderName);
       setBoyfriendName(data.boyfriendName);
       setBoyfriendEmail(data.boyfriendEmail);
     } catch {
@@ -231,6 +233,7 @@ export function WriterDeskView({
         title: '',
         body,
         signOff,
+        signOffName: signOffName.trim(),
         kind,
         openWhenPrompt: kind === 'open_when' ? openWhenPrompt : null,
         imageUrl: letterImage,
@@ -603,7 +606,7 @@ export function WriterDeskView({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="letter-signoff" className="block text-xs font-medium text-[#5C2F3E]">
-                Sign-off
+                Sign-off Message
               </label>
               <input
                 id="letter-signoff"
@@ -613,33 +616,77 @@ export function WriterDeskView({
                 placeholder="Always yours,"
                 className={`${inputCls} mt-2`}
               />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {['Always yours,', 'Yours truly,', 'With all my love,'].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setSignOff(preset)}
+                    className="rounded-lg border border-[#E5BFC9] bg-[#FFF5F7] px-2.5 py-1 text-[11px] text-[#6B3E4C] hover:border-[#B82E4B] hover:text-[#B82E4B] cursor-pointer"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div>
-              <span className="block text-xs font-medium text-[#5C2F3E]">
-                Optional Photo Attachment
-              </span>
-              <div className="mt-2 flex items-center gap-3">
-                <label className="inline-flex items-center gap-2 rounded-xl border border-[#E5BFC9] bg-[#FFF5F7] px-4 py-2.5 text-xs font-medium text-[#6B2B3E] hover:border-[#B82E4B] cursor-pointer">
-                  <ImagePlus className="h-4 w-4 text-[#B82E4B]" aria-hidden="true" />
-                  {letterImage ? 'Change photo' : 'Attach photo'}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleLetterPhotoUpload}
-                    className="sr-only"
-                  />
-                </label>
-                {letterImage && (
+              <label htmlFor="letter-signoff-name" className="block text-xs font-medium text-[#5C2F3E]">
+                Sign-off Name
+              </label>
+              <input
+                id="letter-signoff-name"
+                type="text"
+                value={signOffName}
+                onChange={(e) => setSignOffName(e.target.value)}
+                placeholder={settings?.senderName || 'Your Girlfriend'}
+                className={`${inputCls} mt-2`}
+              />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {Array.from(
+                  new Set(
+                    [settings?.senderName, 'Your Girlfriend'].filter(
+                      (v): v is string => Boolean(v && v.trim()),
+                    ),
+                  ),
+                ).map((preset) => (
                   <button
+                    key={preset}
                     type="button"
-                    onClick={() => setLetterImage(null)}
-                    className="text-xs text-[#855262] hover:text-[#B91C1C] cursor-pointer"
+                    onClick={() => setSignOffName(preset)}
+                    className="rounded-lg border border-[#E5BFC9] bg-[#FFF5F7] px-2.5 py-1 text-[11px] text-[#6B3E4C] hover:border-[#B82E4B] hover:text-[#B82E4B] cursor-pointer"
                   >
-                    Remove
+                    {preset}
                   </button>
-                )}
+                ))}
               </div>
+            </div>
+          </div>
+
+          <div>
+            <span className="block text-xs font-medium text-[#5C2F3E]">
+              Optional Photo Attachment
+            </span>
+            <div className="mt-2 flex items-center gap-3">
+              <label className="inline-flex items-center gap-2 rounded-xl border border-[#E5BFC9] bg-[#FFF5F7] px-4 py-2.5 text-xs font-medium text-[#6B2B3E] hover:border-[#B82E4B] cursor-pointer">
+                <ImagePlus className="h-4 w-4 text-[#B82E4B]" aria-hidden="true" />
+                {letterImage ? 'Change photo' : 'Attach photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLetterPhotoUpload}
+                  className="sr-only"
+                />
+              </label>
+              {letterImage && (
+                <button
+                  type="button"
+                  onClick={() => setLetterImage(null)}
+                  className="text-xs text-[#855262] hover:text-[#B91C1C] cursor-pointer"
+                >
+                  Remove
+                </button>
+              )}
             </div>
           </div>
 
@@ -1375,6 +1422,7 @@ export function WriterDeskView({
               <pre className="mt-3 overflow-x-auto rounded-xl border border-[#E5BFC9] bg-[#FFF5F7] p-3 text-[11px] leading-relaxed text-[#5C2F3E]">
 {`=== LETTER ===
 SignOff: Always yours,
+SignOffName: Your Girlfriend
 
 Your paragraphs here...
 === END ===`}

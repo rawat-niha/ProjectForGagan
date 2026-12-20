@@ -248,6 +248,7 @@ function doPost(e) {
       const title = String(payload.title || '').trim();
       const body = String(payload.body || '').trim();
       const signOff = String(payload.signOff || '').trim() || 'Always yours,';
+      const signOffName = String(payload.signOffName || '').trim();
       const kind = payload.kind === 'open_when' ? 'open_when' : 'letter';
       const openWhenPrompt =
         kind === 'open_when' ? String(payload.openWhenPrompt || '').trim() : '';
@@ -274,6 +275,7 @@ function doPost(e) {
         title: title,
         body: body,
         signOff: signOff,
+        signOffName: signOffName,
         kind: kind,
         openWhenPrompt: openWhenPrompt,
         imageFileId: imageFileId,
@@ -302,6 +304,7 @@ function doPost(e) {
           title: title,
           body: body,
           signOff: signOff,
+          signOffName: signOffName,
           kind: kind,
           openWhenPrompt: openWhenPrompt || null,
           isSealed: kind === 'open_when',
@@ -824,6 +827,7 @@ function parseLettersFromText_(text, vault, redactSealed, onlyId) {
     kind: true,
     prompt: true,
     signoff: true,
+    signoffname: true,
     imagefile: true,
     image: true,
   };
@@ -909,6 +913,7 @@ function parseLettersFromText_(text, vault, redactSealed, onlyId) {
 
     var createdAt = meta.date || new Date().toISOString();
     var signOff = meta.signoff || 'Always yours,';
+    var signOffName = meta.signoffname || '';
     var openWhenPrompt = meta.prompt || null;
 
     var isSealed = kind === 'open_when' && !vault.unsealedMap[id];
@@ -930,6 +935,7 @@ function parseLettersFromText_(text, vault, redactSealed, onlyId) {
       title: isSealed && redactSealed ? 'Sealed Envelope' : title,
       body: isSealed && redactSealed ? '' : letterBody,
       signOff: isSealed && redactSealed ? '' : signOff,
+      signOffName: isSealed && redactSealed ? '' : signOffName,
       kind: kind,
       openWhenPrompt: openWhenPrompt,
       isSealed: isSealed,
@@ -976,6 +982,7 @@ function appendLetterToDoc_(vault, letter) {
     'Kind: ' + letter.kind,
     'Prompt: ' + (letter.openWhenPrompt || ''),
     'SignOff: ' + letter.signOff,
+    'SignOffName: ' + (letter.signOffName || ''),
     'ImageFile: ' + (letter.imageFileId || ''),
     'Image: ' + (letter.imageUrl || ''),
     '',
