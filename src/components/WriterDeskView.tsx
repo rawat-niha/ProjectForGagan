@@ -11,8 +11,10 @@ import {
   ImagePlus,
   KeyRound,
   Mail,
+  MailOpen,
   Send,
   Settings,
+  Trash2,
 } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import appsScriptCode from '../../google-apps-script/Code.gs?raw';
@@ -30,15 +32,23 @@ import {
 import type { EmailDeliveryResult, Letter, Memory, SettingsSummary } from '../types';
 import { compressImageFile } from '../utils/imageResize';
 import { estimateReadMinutes } from './LetterReaderModal';
+import { HeartFillLoader } from './HeartFillLoader';
 import { ResilientImage } from './ResilientImage';
+
+export type WriterSubTab = 'compose' | 'memory' | 'manage' | 'settings' | 'setup';
 
 interface WriterDeskViewProps {
   isWriter: boolean;
   writerCustomized: boolean;
-  initialSubTab?: 'compose' | 'memory' | 'settings' | 'setup';
+  initialSubTab?: WriterSubTab;
+  letters: Letter[];
+  memories: Memory[];
   onWriterUnlocked: () => Promise<void>;
   onLetterPublished: (letter: Letter) => void;
   onMemoryAdded: (memory: Memory) => void;
+  onDeleteLetter: (id: string) => Promise<void>;
+  onDeleteMemory: (id: string) => Promise<void>;
+  onPreviewLetter: (letter: Letter) => void;
   onSettingsUpdated: () => Promise<void>;
   onReconnected: () => Promise<void>;
 }
@@ -50,17 +60,36 @@ const OPEN_WHEN_SUGGESTIONS = [
   'Open when we are apart for the weekend',
 ];
 
+function formatShortDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
 export function WriterDeskView({
   isWriter,
   writerCustomized,
   initialSubTab = 'compose',
+  letters,
+  memories,
   onWriterUnlocked,
   onLetterPublished,
   onMemoryAdded,
+  onDeleteLetter,
+  onDeleteMemory,
+  onPreviewLetter,
   onSettingsUpdated,
   onReconnected,
 }: WriterDeskViewProps) {
-  const [subTab, setSubTab] = useState<'compose' | 'memory' | 'settings' | 'setup'>(initialSubTab);
+  const [subTab, setSubTab] = useState<WriterSubTab>(initialSubTab);
+  const [confirmDeleteLetterId, setConfirmDeleteLetterId] = useState<string | null>(null);
+  const [confirmDeleteMemoryId, setConfirmDeleteMemoryId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [manageError, setManageError] = useState<string | null>(null);
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -75,7 +104,6 @@ export function WriterDeskView({
   // Compose letter state
   const [kind, setKind] = useState<'letter' | 'open_when'>('letter');
   const [openWhenPrompt, setOpenWhenPrompt] = useState('');
-  const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [signOff, setSignOff] = useState('Always yours,');
   const [letterImage, setLetterImage] = useState<string | null>(null);
@@ -185,8 +213,8 @@ export function WriterDeskView({
     setComposeError(null);
     setDeliveryNotice(null);
 
-    if (!title.trim() || !body.trim()) {
-      setComposeError('Please add both a title and your letter message.');
+    if (!body.trim()) {
+      setComposeError('Please write your letter message before posting.');
       return;
     }
     if (kind === 'open_when' && !openWhenPrompt.trim()) {
@@ -197,7 +225,7 @@ export function WriterDeskView({
     setPublishing(true);
     try {
       const res = await publishLetter({
-        title,
+        title: '',
         body,
         signOff,
         kind,
@@ -207,7 +235,6 @@ export function WriterDeskView({
       });
 
       onLetterPublished(res.letter);
-      setTitle('');
       setBody('');
       setOpenWhenPrompt('');
       setLetterImage(null);
@@ -261,12 +288,18 @@ export function WriterDeskView({
     setSettingsError(null);
     setSettingsNotice(null);
 
-    if (newSharedPasscode.trim() && newSharedPasscode.trim().length < 4) {
-      setSettingsError('Shared passcode must be at least 4 characters.');
+    const trimmedShared = newSharedPasscode.trim();
+    const trimmedWriter = newWriterPin.trim();
+    if (trimmedShared && trimmedShared.length < 4) {
+      setSettingsError('Reader passcode must be at least 4 characters.');
       return;
     }
-    if (newWriterPin.trim() && newWriterPin.trim().length < 4) {
-      setSettingsError('Writer PIN must be at least 4 characters.');
+    if (trimmedWriter && trimmedWriter.length < 4) {
+      setSettingsError('Writer passcode must be at least 4 characters.');
+      return;
+    }
+    if (trimmedShared && trimmedWriter && trimmedShared === trimmedWriter) {
+      setSettingsError('Reader and Writer passcodes must be different so each opens the right view.');
       return;
     }
 
@@ -276,8 +309,8 @@ export function WriterDeskView({
         senderName,
         boyfriendName,
         boyfriendEmail,
-        newSharedPasscode: newSharedPasscode.trim() || undefined,
-        newWriterPin: newWriterPin.trim() || undefined,
+        newSharedPasscode: trimmedShared || undefined,
+        newWriterPin: trimmedWriter || undefined,
       });
 
       setNewSharedPasscode('');
@@ -387,9 +420,18 @@ export function WriterDeskView({
           <button
             type="submit"
             disabled={unlockingPin}
-            className="w-full rounded-lg bg-[#F2B866] px-4 py-2.5 text-sm font-semibold text-[#120F17] hover:bg-[#FBE2A8] disabled:opacity-60 cursor-pointer"
+            className={`relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-lg bg-[#F2B866] px-4 py-2.5 text-sm font-semibold text-[#120F17] transition-all hover:bg-[#FBE2A8] disabled:cursor-wait ${
+              unlockingPin ? 'unlock-shimmer bg-[#F7CE8C] shadow-[0_0_20px_rgba(242,184,102,0.3)]' : 'cursor-pointer'
+            }`}
           >
-            {unlockingPin ? 'Checking PIN...' : 'Open Writer Desk'}
+            {unlockingPin ? (
+              <>
+                <HeartFillLoader className="h-4 w-4 text-[#6D2337]" />
+                <span>Opening desk...</span>
+              </>
+            ) : (
+              'Open Writer Desk'
+            )}
           </button>
         </form>
 
@@ -427,6 +469,7 @@ export function WriterDeskView({
             [
               { id: 'compose', label: 'Write Letter', icon: Feather },
               { id: 'memory', label: 'Add Memory', icon: Camera },
+              { id: 'manage', label: 'Manage', icon: MailOpen },
               { id: 'settings', label: 'Passcode & Alerts', icon: Settings },
               { id: 'setup', label: 'Google Doc Setup', icon: FileText },
             ] as const
@@ -534,20 +577,6 @@ export function WriterDeskView({
               </div>
             </div>
           )}
-
-          <div>
-            <label htmlFor="letter-title" className="block text-xs font-medium text-[#D6CCDE]">
-              Letter Title
-            </label>
-            <input
-              id="letter-title"
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="A midnight thought about you"
-              className="mt-2 w-full rounded-lg border border-[#31293C] bg-[#120F17] px-4 py-2.5 font-display text-lg text-[#F5EFE6] placeholder-[#6F647B] focus:border-[#F2B866] focus:outline-none"
-            />
-          </div>
 
           <div>
             <div className="flex items-center justify-between">
@@ -770,6 +799,277 @@ export function WriterDeskView({
         </form>
       )}
 
+      {subTab === 'manage' && (() => {
+        const regularLetters = letters.filter((l) => l.kind === 'letter');
+        const openWhenLetters = letters.filter((l) => l.kind === 'open_when');
+
+        const confirmRemoveLetter = async (id: string) => {
+          setDeletingId(id);
+          setManageError(null);
+          try {
+            await onDeleteLetter(id);
+            setConfirmDeleteLetterId(null);
+          } catch (err: unknown) {
+            setManageError(err instanceof Error ? err.message : 'Could not delete letter.');
+          } finally {
+            setDeletingId(null);
+          }
+        };
+
+        const confirmRemoveMemory = async (id: string) => {
+          setDeletingId(id);
+          setManageError(null);
+          try {
+            await onDeleteMemory(id);
+            setConfirmDeleteMemoryId(null);
+          } catch (err: unknown) {
+            setManageError(err instanceof Error ? err.message : 'Could not delete memory.');
+          } finally {
+            setDeletingId(null);
+          }
+        };
+
+        return (
+          <div className="space-y-8">
+            {manageError && (
+              <p role="alert" className="rounded-lg border border-[#F48C8C]/35 bg-[#2A1920] px-4 py-2.5 text-xs text-[#F48C8C]">
+                {manageError}
+              </p>
+            )}
+
+            {/* Regular Letters */}
+            <section className="space-y-3">
+              <div className="flex items-baseline justify-between border-b border-[#31293C] pb-2">
+                <h2 className="font-display text-xl font-medium text-[#F5EFE6]">
+                  Posted Letters ({regularLetters.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setSubTab('compose')}
+                  className="text-xs font-medium text-[#F2B866] hover:text-[#FBE2A8] cursor-pointer"
+                >
+                  Write another
+                </button>
+              </div>
+              {regularLetters.length === 0 ? (
+                <p className="rounded-xl border border-[#31293C] bg-[#1B1622] p-6 text-center text-xs text-[#A89BB2]">
+                  No regular letters posted yet.
+                </p>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {regularLetters.map((letter) => (
+                    <div
+                      key={letter.id}
+                      className="flex flex-col justify-between gap-4 rounded-xl border border-[#31293C] bg-[#1B1622] p-4"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#A89BB2]">
+                          <span>{formatShortDate(letter.createdAt)}</span>
+                          <span className={letter.isRead ? 'text-[#A89BB2]' : 'font-medium text-[#FBE2A8]'}>
+                            {letter.isRead ? 'Read' : 'Unread'}
+                          </span>
+                        </div>
+                        <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#E6DCEB]">
+                          {letter.body}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-[#31293C] pt-3">
+                        <button
+                          type="button"
+                          onClick={() => onPreviewLetter(letter)}
+                          className="text-xs font-medium text-[#FBE2A8] hover:text-[#F2B866] cursor-pointer"
+                        >
+                          Preview letter
+                        </button>
+                        {confirmDeleteLetterId === letter.id ? (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={deletingId === letter.id}
+                              onClick={() => confirmRemoveLetter(letter.id)}
+                              className="rounded-md bg-[#B9384F] px-2.5 py-1 text-[11px] font-medium text-[#FBECEF] hover:bg-[#D1475F] disabled:opacity-60 cursor-pointer"
+                            >
+                              {deletingId === letter.id ? 'Removing...' : 'Confirm'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteLetterId(null)}
+                              className="text-[11px] text-[#A89BB2] hover:text-[#F5EFE6] cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteLetterId(letter.id)}
+                            className="inline-flex items-center gap-1 text-xs text-[#A89BB2] hover:text-[#F48C8C] cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Open When Envelopes */}
+            <section className="space-y-3">
+              <div className="flex items-baseline justify-between border-b border-[#31293C] pb-2">
+                <h2 className="font-display text-xl font-medium text-[#F5EFE6]">
+                  Open When Envelopes ({openWhenLetters.length})
+                </h2>
+              </div>
+              {openWhenLetters.length === 0 ? (
+                <p className="rounded-xl border border-[#31293C] bg-[#1B1622] p-6 text-center text-xs text-[#A89BB2]">
+                  No Open When envelopes created yet.
+                </p>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {openWhenLetters.map((env) => (
+                    <div
+                      key={env.id}
+                      className="flex flex-col justify-between gap-4 rounded-xl border border-[#31293C] bg-[#1B1622] p-4"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#A89BB2]">
+                          <span>{formatShortDate(env.createdAt)}</span>
+                          <span className={env.isSealed ? 'font-medium text-[#FBE2A8]' : 'text-[#A89BB2]'}>
+                            {env.isSealed ? 'Sealed' : 'Opened'}
+                          </span>
+                        </div>
+                        <p className="mt-2 font-display text-base font-medium text-[#F5EFE6]">
+                          {env.openWhenPrompt || 'Open when...'}
+                        </p>
+                        {env.body && (
+                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#A89BB2]">
+                            {env.body}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-[#31293C] pt-3">
+                        <button
+                          type="button"
+                          onClick={() => onPreviewLetter(env)}
+                          className="text-xs font-medium text-[#FBE2A8] hover:text-[#F2B866] cursor-pointer"
+                        >
+                          Preview envelope
+                        </button>
+                        {confirmDeleteLetterId === env.id ? (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={deletingId === env.id}
+                              onClick={() => confirmRemoveLetter(env.id)}
+                              className="rounded-md bg-[#B9384F] px-2.5 py-1 text-[11px] font-medium text-[#FBECEF] hover:bg-[#D1475F] disabled:opacity-60 cursor-pointer"
+                            >
+                              {deletingId === env.id ? 'Removing...' : 'Confirm'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteLetterId(null)}
+                              className="text-[11px] text-[#A89BB2] hover:text-[#F5EFE6] cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteLetterId(env.id)}
+                            className="inline-flex items-center gap-1 text-xs text-[#A89BB2] hover:text-[#F48C8C] cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Scrapbook Memories */}
+            <section className="space-y-3">
+              <div className="flex items-baseline justify-between border-b border-[#31293C] pb-2">
+                <h2 className="font-display text-xl font-medium text-[#F5EFE6]">
+                  Scrapbook Photos ({memories.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setSubTab('memory')}
+                  className="text-xs font-medium text-[#F2B866] hover:text-[#FBE2A8] cursor-pointer"
+                >
+                  Add photo
+                </button>
+              </div>
+              {memories.length === 0 ? (
+                <p className="rounded-xl border border-[#31293C] bg-[#1B1622] p-6 text-center text-xs text-[#A89BB2]">
+                  No scrapbook memories added yet.
+                </p>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {memories.map((memory) => (
+                    <div
+                      key={memory.id}
+                      className="overflow-hidden rounded-xl border border-[#31293C] bg-[#1B1622]"
+                    >
+                      <div className="aspect-[4/3] bg-[#120F17]">
+                        <ResilientImage
+                          src={memory.imageUrl}
+                          alt={memory.title}
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                      <div className="space-y-2 p-3.5">
+                        <div>
+                          <p className="text-[11px] text-[#A89BB2]">{memory.memoryDate}</p>
+                          <p className="text-sm font-medium text-[#F5EFE6]">{memory.title}</p>
+                        </div>
+                        <div className="flex justify-end border-t border-[#31293C] pt-2">
+                          {confirmDeleteMemoryId === memory.id ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={deletingId === memory.id}
+                                onClick={() => confirmRemoveMemory(memory.id)}
+                                className="rounded-md bg-[#B9384F] px-2.5 py-1 text-[11px] font-medium text-[#FBECEF] hover:bg-[#D1475F] disabled:opacity-60 cursor-pointer"
+                              >
+                                {deletingId === memory.id ? 'Removing...' : 'Confirm'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteMemoryId(null)}
+                                className="text-[11px] text-[#A89BB2] hover:text-[#F5EFE6] cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteMemoryId(memory.id)}
+                              className="inline-flex items-center gap-1 text-xs text-[#A89BB2] hover:text-[#F48C8C] cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Delete
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        );
+      })()}
+
       {subTab === 'settings' && (
         <div className="grid gap-8 lg:grid-cols-12">
           <form
@@ -781,7 +1081,8 @@ export function WriterDeskView({
                 Passcodes &amp; Recipient Email
               </h2>
               <p className="mt-1 text-xs text-[#A89BB2]">
-                Change your shared secret passcode or Writer PIN whenever you want.
+                The unlock screen opens either the Reader view or Writer Desk depending on which
+                passcode is entered. Keep them different from each other.
               </p>
             </div>
 
@@ -830,7 +1131,7 @@ export function WriterDeskView({
             <div className="grid gap-4 border-t border-[#31293C] pt-5 sm:grid-cols-2">
               <div>
                 <label htmlFor="new-shared" className="block text-xs font-medium text-[#D6CCDE]">
-                  New Shared Passcode
+                  Reader Passcode (opens Letters)
                 </label>
                 <input
                   id="new-shared"
@@ -844,7 +1145,7 @@ export function WriterDeskView({
 
               <div>
                 <label htmlFor="new-writer-pin" className="block text-xs font-medium text-[#D6CCDE]">
-                  New Writer PIN
+                  Writer Passcode (opens Writer Desk)
                 </label>
                 <input
                   id="new-writer-pin"
@@ -1061,7 +1362,6 @@ export function WriterDeskView({
               </p>
               <pre className="mt-3 overflow-x-auto rounded-lg border border-[#31293C] bg-[#120F17] p-3 text-[11px] leading-relaxed text-[#D6CCDE]">
 {`=== LETTER ===
-Title: Late night thought
 SignOff: Always yours,
 
 Your paragraphs here...

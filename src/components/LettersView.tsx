@@ -31,7 +31,7 @@ export function LettersView({
   const [searchQuery, setSearchQuery] = useState('');
 
   const readableLetters = useMemo(
-    () => letters.filter((l) => l.kind === 'letter' || !l.isSealed),
+    () => letters.filter((l) => l.kind === 'letter'),
     [letters],
   );
 
@@ -62,8 +62,7 @@ export function LettersView({
       if (!q) return true;
       return (
         l.title.toLowerCase().includes(q) ||
-        l.body.toLowerCase().includes(q) ||
-        (l.openWhenPrompt && l.openWhenPrompt.toLowerCase().includes(q))
+        l.body.toLowerCase().includes(q)
       );
     });
   }, [readableLetters, filter, searchQuery]);
@@ -143,7 +142,7 @@ export function LettersView({
               All Posted Letters
             </h2>
             <p className="mt-1 text-sm text-[#A89BB2]">
-              Every note and opened envelope stays permanently archived for you to revisit anytime.
+              Every letter posted for you stays permanently archived here to revisit anytime.
             </p>
           </div>
 
@@ -206,6 +205,7 @@ export function LettersView({
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
             {filteredLetters.map((letter) => {
+              const isUnread = !letter.isRead;
               const excerpt =
                 letter.body.length > 170 ? `${letter.body.slice(0, 170).trim()}...` : letter.body;
               const mins = estimateReadMinutes(letter.body);
@@ -213,24 +213,34 @@ export function LettersView({
               return (
                 <article
                   key={letter.id}
-                  className="group flex flex-col justify-between rounded-2xl border border-[#31293C] bg-[#1B1622] p-6 transition-colors hover:border-[#F2B866]/45"
+                  className={`group flex flex-col justify-between rounded-2xl border p-6 transition-colors ${
+                    isUnread
+                      ? 'border-[#F2B866]/55 border-l-4 border-l-[#F2B866] bg-[#261E2E] shadow-[0_0_24px_rgba(242,184,102,0.08)] hover:border-[#F2B866]'
+                      : 'border-[#31293C] bg-[#1B1622] hover:border-[#F2B866]/45'
+                  }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#A89BB2] tabular-nums">
-                        <span>{formatLetterDate(letter.createdAt)}</span>
+                      <div
+                        className={`flex flex-wrap items-center gap-2 text-xs tabular-nums ${
+                          isUnread ? 'text-[#E6D9CE]' : 'text-[#A89BB2]'
+                        }`}
+                      >
+                        {isUnread && (
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#F2B866] shadow-[0_0_8px_#F2B866]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className={isUnread ? 'font-medium' : ''}>
+                          {formatLetterDate(letter.createdAt)}
+                        </span>
                         <span aria-hidden="true">·</span>
                         <span>{mins} min read</span>
-                        {!letter.isRead && (
+                        {isUnread && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="font-medium text-[#F2B866]">Unread</span>
-                          </>
-                        )}
-                        {letter.kind === 'open_when' && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>Open When</span>
+                            <span className="font-semibold text-[#FBE2A8]">Unread</span>
                           </>
                         )}
                       </div>
@@ -254,23 +264,40 @@ export function LettersView({
                     <button
                       type="button"
                       onClick={() => onOpenLetter(letter)}
-                      className="mt-3 block w-full text-left cursor-pointer"
+                      className="mt-4 block w-full text-left cursor-pointer"
                     >
-                      <h3 className="font-display text-xl font-medium text-[#F5EFE6] transition-colors group-hover:text-[#FBE2A8] [text-wrap:balance]">
-                        {letter.title}
-                      </h3>
-                      <p className="mt-2.5 text-sm leading-relaxed text-[#A89BB2]">{excerpt}</p>
+                      <p
+                        className={`font-display text-[17px] leading-relaxed transition-colors group-hover:text-[#FBE2A8] ${
+                          isUnread ? 'font-medium text-[#FFF7EA]' : 'font-normal text-[#C8BCD4]'
+                        }`}
+                      >
+                        {excerpt}
+                      </p>
                     </button>
                   </div>
 
-                  <div className="mt-6 flex items-center justify-between border-t border-[#31293C] pt-4">
-                    <span className="text-xs italic text-[#D6CCDE]">{letter.signOff}</span>
+                  <div
+                    className={`mt-6 flex items-center justify-between border-t pt-4 ${
+                      isUnread ? 'border-[#F2B866]/25' : 'border-[#31293C]'
+                    }`}
+                  >
+                    <span
+                      className={`text-xs italic ${
+                        isUnread ? 'text-[#F5EFE6]' : 'text-[#A89BB2]'
+                      }`}
+                    >
+                      {letter.signOff}
+                    </span>
                     <button
                       type="button"
                       onClick={() => onOpenLetter(letter)}
-                      className="text-xs font-medium text-[#F2B866] hover:text-[#FBE2A8] cursor-pointer"
+                      className={
+                        isUnread
+                          ? 'rounded-md bg-[#F2B866] px-3.5 py-1.5 text-xs font-semibold text-[#120F17] transition-colors hover:bg-[#FBE2A8] cursor-pointer'
+                          : 'text-xs font-medium text-[#A89BB2] transition-colors hover:text-[#FBE2A8] cursor-pointer'
+                      }
                     >
-                      {letter.isRead ? 'Read again' : 'Open letter'}
+                      {isUnread ? 'Open letter' : 'Read again'}
                     </button>
                   </div>
                 </article>

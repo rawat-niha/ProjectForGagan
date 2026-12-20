@@ -114,28 +114,37 @@ function doPost(e) {
         return jsonResponse_({ error: lockMsg });
       }
       const passcode = String(payload.passcode || '').trim();
-      if (!passcode || !verifyHash_(passcode, vault.sharedPasscodeHash)) {
+      const matchedWriter = Boolean(passcode && verifyHash_(passcode, vault.writerPinHash));
+      const matchedReader =
+        !matchedWriter && Boolean(passcode && verifyHash_(passcode, vault.sharedPasscodeHash));
+
+      if (!matchedWriter && !matchedReader) {
         recordFailedAttempt_(vault, 'shared');
         saveVault_(vault);
         return jsonResponse_({ error: 'That passcode did not match. Try again.' });
       }
-      if (needsFastRehash_(vault.sharedPasscodeHash)) {
+
+      if (matchedWriter && needsFastRehash_(vault.writerPinHash)) {
+        vault.writerPinHash = makeHash_(passcode);
+      }
+      if (matchedReader && needsFastRehash_(vault.sharedPasscodeHash)) {
         vault.sharedPasscodeHash = makeHash_(passcode);
       }
+
       clearRateLimit_(vault, 'shared');
-      const token = createSession_(vault, false);
+      const token = createSession_(vault, matchedWriter);
       saveVault_(vault);
-      const letters = readLettersFromDoc_(vault, true);
+      const letters = readLettersFromDoc_(vault, !matchedWriter);
       const memories = (vault.memories || []).map(hydrateMemory_);
       return jsonResponse_({
         unlocked: true,
-        isWriter: false,
+        isWriter: matchedWriter,
         sessionToken: token,
         letters: letters,
         memories: memories,
         status: {
           unlocked: true,
-          isWriter: false,
+          isWriter: matchedWriter,
           sharedCustomized: Boolean(vault.sharedCustomized),
           writerCustomized: Boolean(vault.writerCustomized),
           senderName: vault.senderName || 'Your Girlfriend',
@@ -184,7 +193,7 @@ function doPost(e) {
     }
 
     if (action === 'getData') {
-      const letters = readLettersFromDoc_(vault, true);
+      const letters = readLettersFromDoc_(vault, !session.isWriter);
       const memories = (vault.memories || []).map(hydrateMemory_);
       return jsonResponse_({
         letters: letters,
@@ -245,8 +254,8 @@ function doPost(e) {
       const rawImage = payload.imageUrl ? String(payload.imageUrl).trim() : '';
       const sendNotifications = payload.sendNotifications !== false;
 
-      if (!title || !body) {
-        return jsonResponse_({ error: 'Please provide both a title and letter body.' });
+      if (!body) {
+        return jsonResponse_({ error: 'Please write your letter body.' });
       }
 
       const id = 'ltr_' + Utilities.getUuid().slice(0, 10);
@@ -384,17 +393,42 @@ function doPost(e) {
     }
 
     if (action === 'updateSettings') {
+      const nextShared =
+        payload.newSharedPasscode && String(payload.newSharedPasscode).trim().length >= 4
+          ? String(payload.newSharedPasscode).trim()
+          : '';
+      const nextWriter =
+        payload.newWriterPin && String(payload.newWriterPin).trim().length >= 4
+          ? String(payload.newWriterPin).trim()
+          : '';
+
+      if (nextShared && nextWriter && nextShared === nextWriter) {
+        return jsonResponse_({
+          error: 'Reader passcode and Writer passcode must be different.',
+        });
+      }
+      if (nextShared && verifyHash_(nextShared, vault.writerPinHash)) {
+        return jsonResponse_({
+          error: 'Reader passcode cannot match your current Writer passcode.',
+        });
+      }
+      if (nextWriter && verifyHash_(nextWriter, vault.sharedPasscodeHash)) {
+        return jsonResponse_({
+          error: 'Writer passcode cannot match your current Reader passcode.',
+        });
+      }
+
       if (payload.senderName) vault.senderName = String(payload.senderName).trim();
       if (payload.boyfriendName) vault.boyfriendName = String(payload.boyfriendName).trim();
       if (typeof payload.boyfriendEmail === 'string') {
         vault.boyfriendEmail = payload.boyfriendEmail.trim();
       }
-      if (payload.newSharedPasscode && String(payload.newSharedPasscode).trim().length >= 4) {
-        vault.sharedPasscodeHash = makeHash_(String(payload.newSharedPasscode).trim());
+      if (nextShared) {
+        vault.sharedPasscodeHash = makeHash_(nextShared);
         vault.sharedCustomized = true;
       }
-      if (payload.newWriterPin && String(payload.newWriterPin).trim().length >= 4) {
-        vault.writerPinHash = makeHash_(String(payload.newWriterPin).trim());
+      if (nextWriter) {
+        vault.writerPinHash = makeHash_(nextWriter);
         vault.writerCustomized = true;
       }
       saveVault_(vault);
@@ -863,7 +897,7 @@ function parseLettersFromText_(text, vault, redactSealed, onlyId) {
       continue;
     }
 
-    var title = meta.title || 'Untitled Note';
+    var title = meta.title || '';
     var kind = (meta.kind || '').toLowerCase() === 'open_when' ? 'open_when' : 'letter';
     var id =
       meta.id ||
@@ -998,8 +1032,13 @@ function sendLetterEmail_(vault, title, kind, openWhenPrompt, appUrl) {
   const subject =
     kind === 'open_when'
       ? 'A sealed "Open When" letter from ' + sender
-      : sender + ' left you a new letter: "' + title + '"';
-  const headline = kind === 'open_when' && openWhenPrompt ? openWhenPrompt : title;
+      : title
+        ? sender + ' left you a new letter: "' + title + '"'
+        : sender + ' left you a new letter';
+  const headline =
+    kind === 'open_when' && openWhenPrompt
+      ? openWhenPrompt
+      : title || 'A new letter is waiting for you';
   const linkLine = appUrl
     ? '<p style="margin:24px 0 0;"><a href="' +
       appUrl +

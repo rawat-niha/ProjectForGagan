@@ -345,11 +345,14 @@ export async function getAuthStatus(): Promise<AuthStatus> {
 export async function unlockSanctuary(passcode: string): Promise<void> {
   if (!isConnectedToGoogleDoc()) {
     const store = loadLocalStore();
-    if (passcode.trim() !== store.sharedPasscode) {
+    const entered = passcode.trim();
+    const matchedWriter = Boolean(entered && entered === store.writerPin);
+    const matchedReader = !matchedWriter && Boolean(entered && entered === store.sharedPasscode);
+    if (!matchedWriter && !matchedReader) {
       throw new Error('That passcode did not match. Try again.');
     }
     store.unlocked = true;
-    store.isWriter = false;
+    store.isWriter = matchedWriter;
     saveLocalStore(store);
     return;
   }
@@ -392,7 +395,7 @@ export async function unlockWriterDesk(pin: string): Promise<void> {
   writeCachedSnapshot({ ...current.status, unlocked: true, isWriter: true });
 }
 
-export async function lockSanctuary(): Promise<void> {
+export function lockSanctuary(): void {
   if (!isConnectedToGoogleDoc()) {
     const store = loadLocalStore();
     store.unlocked = false;
@@ -401,11 +404,27 @@ export async function lockSanctuary(): Promise<void> {
     return;
   }
 
-  try {
-    await callAppsScript('lock');
-  } finally {
-    setSessionToken('');
-    clearCachedSnapshot(true);
+  const previousToken = getSessionToken();
+  const url = getAppsScriptUrl();
+
+  // Clear local credentials and cached letters immediately so locking is instant
+  setSessionToken('');
+  clearCachedSnapshot(true);
+
+  if (previousToken && url) {
+    // Revoke the session on Google Drive in the background without blocking the UI
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      redirect: 'follow',
+      keepalive: true,
+      body: JSON.stringify({
+        action: 'lock',
+        sessionToken: previousToken,
+      }),
+    }).catch(() => {
+      // Ignore background revocation errors; local token is already cleared
+    });
   }
 }
 
@@ -632,15 +651,34 @@ export async function updateWriterSettings(input: {
 }): Promise<void> {
   if (!isConnectedToGoogleDoc()) {
     const store = loadLocalStore();
+    const nextShared =
+      input.newSharedPasscode && input.newSharedPasscode.trim().length >= 4
+        ? input.newSharedPasscode.trim()
+        : '';
+    const nextWriter =
+      input.newWriterPin && input.newWriterPin.trim().length >= 4
+        ? input.newWriterPin.trim()
+        : '';
+
+    if (nextShared && nextWriter && nextShared === nextWriter) {
+      throw new Error('Reader passcode and Writer passcode must be different.');
+    }
+    if (nextShared && nextShared === store.writerPin) {
+      throw new Error('Reader passcode cannot match your current Writer passcode.');
+    }
+    if (nextWriter && nextWriter === store.sharedPasscode) {
+      throw new Error('Writer passcode cannot match your current Reader passcode.');
+    }
+
     if (input.senderName.trim()) store.senderName = input.senderName.trim();
     if (input.boyfriendName.trim()) store.boyfriendName = input.boyfriendName.trim();
     store.boyfriendEmail = input.boyfriendEmail.trim();
-    if (input.newSharedPasscode && input.newSharedPasscode.trim().length >= 4) {
-      store.sharedPasscode = input.newSharedPasscode.trim();
+    if (nextShared) {
+      store.sharedPasscode = nextShared;
       store.sharedCustomized = true;
     }
-    if (input.newWriterPin && input.newWriterPin.trim().length >= 4) {
-      store.writerPin = input.newWriterPin.trim();
+    if (nextWriter) {
+      store.writerPin = nextWriter;
       store.writerCustomized = true;
     }
     saveLocalStore(store);

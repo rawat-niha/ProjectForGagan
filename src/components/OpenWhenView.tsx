@@ -67,11 +67,11 @@ export function OpenWhenView({ letters, onUnsealEnvelope, onOpenLetter }: OpenWh
                 {sealed.map((item) => (
                   <article
                     key={item.id}
-                    className="flex flex-col justify-between rounded-2xl border border-[#31293C] bg-[#1B1622] p-6"
+                    className="flex flex-col justify-between rounded-2xl border border-[#F2B866]/55 border-l-4 border-l-[#F2B866] bg-[#261E2E] p-6 shadow-[0_0_24px_rgba(242,184,102,0.08)]"
                   >
                     <div>
                       {/* Custom inline SVG wax-sealed envelope */}
-                      <div className="mb-5 flex items-center justify-center rounded-xl border border-[#31293C] bg-[#14101A] py-6">
+                      <div className="mb-5 flex items-center justify-center rounded-xl border border-[#F2B866]/30 bg-[#14101A] py-6">
                         <svg
                           viewBox="0 0 220 128"
                           className="h-28 w-48"
@@ -85,14 +85,14 @@ export function OpenWhenView({ letters, onUnsealEnvelope, onOpenLetter }: OpenWh
                             rx="10"
                             fill="#221C2B"
                             stroke="#F2B866"
-                            strokeOpacity="0.5"
+                            strokeOpacity="0.65"
                             strokeWidth="2"
                           />
                           <path
                             d="M18 20L110 76L202 20"
                             fill="none"
                             stroke="#F2B866"
-                            strokeOpacity="0.65"
+                            strokeOpacity="0.8"
                             strokeWidth="2"
                           />
                           <circle cx="110" cy="74" r="14" fill="#F2B866" />
@@ -100,10 +100,16 @@ export function OpenWhenView({ letters, onUnsealEnvelope, onOpenLetter }: OpenWh
                         </svg>
                       </div>
 
-                      <p className="text-xs text-[#A89BB2] tabular-nums">
-                        Sealed {formatLetterDate(item.createdAt)}
-                      </p>
-                      <h3 className="mt-2 font-display text-xl font-medium text-[#F5EFE6] [text-wrap:balance]">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#E6D9CE] tabular-nums">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#F2B866] shadow-[0_0_8px_#F2B866]"
+                          aria-hidden="true"
+                        />
+                        <span className="font-semibold text-[#FBE2A8]">Unopened</span>
+                        <span aria-hidden="true">·</span>
+                        <span>Sealed {formatLetterDate(item.createdAt)}</span>
+                      </div>
+                      <h3 className="mt-2 font-display text-xl font-semibold text-[#FFF7EA] [text-wrap:balance]">
                         {item.openWhenPrompt || 'Open when you need a reminder'}
                       </h3>
                     </div>
@@ -143,21 +149,21 @@ export function OpenWhenView({ letters, onUnsealEnvelope, onOpenLetter }: OpenWh
                     <div>
                       <div className="flex flex-wrap items-center gap-2 text-xs text-[#A89BB2] tabular-nums">
                         <span>{formatLetterDate(item.createdAt)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="text-[#F2B866]">{item.openWhenPrompt}</span>
                       </div>
-                      <h3 className="mt-2 font-display text-xl font-medium text-[#F5EFE6]">
-                        {item.title}
-                      </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-[#A89BB2]">
-                        {item.body.slice(0, 140).trim()}...
+                      {item.openWhenPrompt && (
+                        <h3 className="mt-2 font-display text-lg font-medium text-[#F2B866]">
+                          {item.openWhenPrompt}
+                        </h3>
+                      )}
+                      <p className="mt-2 text-sm leading-relaxed text-[#B9ADC5]">
+                        {item.body.length > 140 ? `${item.body.slice(0, 140).trim()}...` : item.body}
                       </p>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => onOpenLetter(item)}
-                      className="mt-5 inline-flex items-center gap-2 text-xs font-medium text-[#F2B866] hover:text-[#FBE2A8] cursor-pointer"
+                      className="mt-5 inline-flex items-center gap-2 text-xs font-medium text-[#A89BB2] hover:text-[#FBE2A8] cursor-pointer"
                     >
                       <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                       Re-read letter

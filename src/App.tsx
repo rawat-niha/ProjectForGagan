@@ -8,7 +8,6 @@ import { ScrapbookView } from './components/ScrapbookView';
 import { WriterDeskView } from './components/WriterDeskView';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import {
-  clearCachedSnapshot,
   deleteLetter,
   deleteMemory,
   fetchSanctuaryData,
@@ -21,15 +20,15 @@ import {
 } from './services/sanctuaryApi';
 import type { AuthStatus, Letter, Memory } from './types';
 
-type ActiveView = 'letters' | 'open_when' | 'scrapbook' | 'write';
+type ReaderView = 'letters' | 'open_when' | 'scrapbook';
 
 export default function App() {
   const [initialSnapshot] = useState(() => getCachedSanctuarySnapshot());
   const [authStatus, setAuthStatus] = useState<AuthStatus>(initialSnapshot.status);
 
-  const [activeView, setActiveView] = useState<ActiveView>('letters');
+  const [activeView, setActiveView] = useState<ReaderView>('letters');
   const [writerInitialTab, setWriterInitialTab] = useState<
-    'compose' | 'memory' | 'settings' | 'setup'
+    'compose' | 'memory' | 'manage' | 'settings' | 'setup'
   >('compose');
 
   const [letters, setLetters] = useState<Letter[]>(initialSnapshot.letters);
@@ -87,43 +86,50 @@ export default function App() {
   }, [initialSnapshot.status.unlocked, initialSnapshot.status.connectedToGoogleDoc, fetchContent]);
 
   useEffect(() => {
-    if (!authStatus?.unlocked || letters.length === 0) return;
+    if (!authStatus?.unlocked || authStatus.isWriter || letters.length === 0) return;
     const params = new URLSearchParams(window.location.search);
     const linkedId = params.get('letter');
     if (linkedId) {
       const found = letters.find((l) => l.id === linkedId);
       if (found) {
-        if (found.kind === 'open_when' && found.isSealed) {
+        if (found.kind === 'open_when') {
           setActiveView('open_when');
+          if (!found.isSealed) {
+            setActiveLetterId(found.id);
+          }
         } else {
+          setActiveView('letters');
           setActiveLetterId(found.id);
         }
         window.history.replaceState({}, '', window.location.pathname);
       }
     }
-  }, [authStatus?.unlocked, letters]);
+  }, [authStatus?.unlocked, authStatus?.isWriter, letters]);
 
   const handleUnlocked = async () => {
     const snap = getCachedSanctuarySnapshot();
     setAuthStatus(snap.status);
     setLetters(snap.letters);
     setMemories(snap.memories);
+    setActiveLetterId(null);
+    setActiveView('letters');
+    setWriterInitialTab('compose');
   };
 
-  const handleLock = async () => {
-    await lockSanctuary();
-    clearCachedSnapshot(true);
+  const handleLock = () => {
+    lockSanctuary();
     const snap = getCachedSanctuarySnapshot();
     setAuthStatus(snap.status);
     setLetters([]);
     setMemories([]);
     setActiveLetterId(null);
     setActiveView('letters');
+    setWriterInitialTab('compose');
   };
 
   const handleOpenLetter = async (letter: Letter) => {
     setActiveLetterId(letter.id);
-    if (!letter.isRead) {
+    if (!authStatus.isWriter && !letter.isRead) {
       setLetters((prev) =>
         prev.map((l) =>
           l.id === letter.id ? { ...l, isRead: true, readAt: new Date().toISOString() } : l,
@@ -135,6 +141,10 @@ export default function App() {
         // Keep optimistic state when offline
       }
     }
+  };
+
+  const handlePreviewLetter = (letter: Letter) => {
+    setActiveLetterId(letter.id);
   };
 
   const handleToggleFavorite = async (id: string) => {
@@ -164,7 +174,9 @@ export default function App() {
   const handleDeleteLetter = async (id: string) => {
     await deleteLetter(id);
     setLetters((prev) => prev.filter((l) => l.id !== id));
-    setActiveLetterId(null);
+    if (activeLetterId === id) {
+      setActiveLetterId(null);
+    }
   };
 
   const handleDeleteMemory = async (id: string) => {
@@ -172,10 +184,32 @@ export default function App() {
     setMemories((prev) => prev.filter((m) => m.id !== id));
   };
 
-  const readableArchive = useMemo(
-    () => letters.filter((l) => l.kind === 'letter' || !l.isSealed),
+  const unreadLetterCount = useMemo(
+    () => letters.filter((l) => l.kind === 'letter' && !l.isRead).length,
     [letters],
   );
+
+  const unopenedOpenWhenCount = useMemo(
+    () => letters.filter((l) => l.kind === 'open_when' && l.isSealed).length,
+    [letters],
+  );
+
+  const activeLetterObj = useMemo(
+    () => letters.find((l) => l.id === activeLetterId) || null,
+    [letters, activeLetterId],
+  );
+
+  const readableArchive = useMemo(() => {
+    if (!activeLetterObj) return [];
+    if (authStatus.isWriter) {
+      return activeLetterObj.kind === 'open_when'
+        ? letters.filter((l) => l.kind === 'open_when')
+        : letters.filter((l) => l.kind === 'letter');
+    }
+    return activeLetterObj.kind === 'open_when'
+      ? letters.filter((l) => l.kind === 'open_when' && !l.isSealed)
+      : letters.filter((l) => l.kind === 'letter');
+  }, [letters, activeLetterObj, authStatus.isWriter]);
 
   const activeLetterIndex = useMemo(
     () => readableArchive.findIndex((l) => l.id === activeLetterId),
@@ -194,6 +228,12 @@ export default function App() {
     );
   }
 
+  const readerNavItems = [
+    { id: 'letters' as const, label: 'Letters', badge: unreadLetterCount },
+    { id: 'open_when' as const, label: 'Open When', badge: unopenedOpenWhenCount },
+    { id: 'scrapbook' as const, label: 'Scrapbook', badge: 0 },
+  ];
+
   return (
     <div className="relative min-h-screen bg-[#120F17] text-[#F5EFE6]">
       {/* Strict 3-Zone Top Bar Contract */}
@@ -201,41 +241,47 @@ export default function App() {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
           <button
             type="button"
-            onClick={() => setActiveView('letters')}
+            onClick={() => {
+              if (!authStatus.isWriter) setActiveView('letters');
+            }}
             className="font-display text-xl font-medium tracking-tight text-[#F5EFE6] whitespace-nowrap shrink-0 cursor-pointer"
           >
             Midnight Post
           </button>
 
-          <nav
-            aria-label="Primary"
-            className="hidden items-center gap-7 text-sm font-medium md:flex"
-          >
-            {(
-              [
-                { id: 'letters', label: 'Letters' },
-                { id: 'open_when', label: 'Open When' },
-                { id: 'scrapbook', label: 'Scrapbook' },
-                { id: 'write', label: 'Write' },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  if (item.id === 'write') setWriterInitialTab('compose');
-                  setActiveView(item.id);
-                }}
-                className={`border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeView === item.id
-                    ? 'border-[#F2B866] text-[#FBE2A8]'
-                    : 'border-transparent text-[#A89BB2] hover:text-[#F5EFE6]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </nav>
+          {authStatus.isWriter ? (
+            <div className="text-xs font-medium tracking-wider text-[#FBE2A8] whitespace-nowrap">
+              Writer Desk
+            </div>
+          ) : (
+            <nav
+              aria-label="Primary"
+              className="hidden items-center gap-7 text-sm font-medium md:flex"
+            >
+              {readerNavItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveView(item.id)}
+                  className={`inline-flex items-center gap-2 border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeView === item.id
+                      ? 'border-[#F2B866] text-[#FBE2A8]'
+                      : 'border-transparent text-[#A89BB2] hover:text-[#F5EFE6]'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {item.badge > 0 && (
+                    <span
+                      className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F2B866] px-1 text-[10px] font-bold leading-none text-[#120F17] tabular-nums"
+                      aria-label={`${item.badge} unread`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </nav>
+          )}
 
           <div className="shrink-0">
             <button
@@ -249,40 +295,66 @@ export default function App() {
           </div>
         </div>
 
-        <nav
-          aria-label="Mobile Navigation"
-          className="flex items-center justify-around border-t border-[#31293C] px-4 py-2.5 text-xs font-medium md:hidden"
-        >
-          {(
-            [
-              { id: 'letters', label: 'Letters' },
-              { id: 'open_when', label: 'Open When' },
-              { id: 'scrapbook', label: 'Scrapbook' },
-              { id: 'write', label: 'Write' },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                if (item.id === 'write') setWriterInitialTab('compose');
-                setActiveView(item.id);
-              }}
-              className={`px-2 py-1 whitespace-nowrap shrink-0 cursor-pointer ${
-                activeView === item.id ? 'text-[#FBE2A8]' : 'text-[#A89BB2]'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
+        {!authStatus.isWriter && (
+          <nav
+            aria-label="Mobile Navigation"
+            className="flex items-center justify-around border-t border-[#31293C] px-4 py-2.5 text-xs font-medium md:hidden"
+          >
+            {readerNavItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveView(item.id)}
+                className={`inline-flex items-center gap-1.5 px-2 py-1 whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeView === item.id ? 'text-[#FBE2A8]' : 'text-[#A89BB2]'
+                }`}
+              >
+                <span>{item.label}</span>
+                {item.badge > 0 && (
+                  <span
+                    className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F2B866] px-1 text-[10px] font-bold leading-none text-[#120F17] tabular-nums"
+                    aria-label={`${item.badge} unread`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
+        )}
       </header>
 
       <main className="mx-auto max-w-6xl px-6 py-10 sm:py-12">
-        {loadingData && letters.length === 0 ? (
+        {loadingData && letters.length === 0 && !authStatus.isWriter ? (
           <div className="rounded-2xl border border-[#31293C] bg-[#1B1622] p-12 text-center text-sm text-[#A89BB2]">
             Opening your letters...
           </div>
+        ) : authStatus.isWriter ? (
+          <WriterDeskView
+            isWriter
+            writerCustomized={authStatus.writerCustomized}
+            initialSubTab={writerInitialTab}
+            letters={letters}
+            memories={memories}
+            onWriterUnlocked={async () => {
+              setAuthStatus((prev) => ({ ...prev, isWriter: true }));
+            }}
+            onLetterPublished={(newLetter) => {
+              setLetters((prev) => [newLetter, ...prev]);
+            }}
+            onMemoryAdded={(newMem) => {
+              setMemories((prev) => [newMem, ...prev]);
+            }}
+            onDeleteLetter={handleDeleteLetter}
+            onDeleteMemory={handleDeleteMemory}
+            onPreviewLetter={handlePreviewLetter}
+            onSettingsUpdated={async () => {
+              await refreshAuth();
+            }}
+            onReconnected={async () => {
+              await fetchContent();
+            }}
+          />
         ) : activeView === 'letters' ? (
           <LettersView
             letters={letters}
@@ -299,36 +371,12 @@ export default function App() {
             onUnsealEnvelope={handleUnsealEnvelope}
             onOpenLetter={handleOpenLetter}
           />
-        ) : activeView === 'scrapbook' ? (
+        ) : (
           <ScrapbookView
             memories={memories}
-            isWriter={authStatus.isWriter}
-            onGoToAddMemory={() => {
-              setWriterInitialTab('memory');
-              setActiveView('write');
-            }}
+            isWriter={false}
+            onGoToAddMemory={() => {}}
             onDeleteMemory={handleDeleteMemory}
-          />
-        ) : (
-          <WriterDeskView
-            isWriter={authStatus.isWriter}
-            writerCustomized={authStatus.writerCustomized}
-            initialSubTab={writerInitialTab}
-            onWriterUnlocked={async () => {
-              setAuthStatus((prev) => ({ ...prev, isWriter: true }));
-            }}
-            onLetterPublished={(newLetter) => {
-              setLetters((prev) => [newLetter, ...prev]);
-            }}
-            onMemoryAdded={(newMem) => {
-              setMemories((prev) => [newMem, ...prev]);
-            }}
-            onSettingsUpdated={async () => {
-              await refreshAuth();
-            }}
-            onReconnected={async () => {
-              await fetchContent();
-            }}
           />
         )}
       </main>
@@ -336,7 +384,11 @@ export default function App() {
       <footer className="mx-auto max-w-6xl border-t border-[#31293C] px-6 py-8 text-xs text-[#A89BB2]">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <span>Midnight Post · Private Letters &amp; Shared Memories</span>
-          <span>All posted letters stay saved for you anytime.</span>
+          <span>
+            {authStatus.isWriter
+              ? 'Signed in as writer. Lock anytime to return to the passcode screen.'
+              : 'All posted letters stay saved for you anytime.'}
+          </span>
         </div>
       </footer>
 

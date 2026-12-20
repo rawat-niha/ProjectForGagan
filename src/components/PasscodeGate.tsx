@@ -2,6 +2,7 @@ import { Eye, EyeOff, Lock } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { MEDIA } from '../assets/media';
 import { unlockSanctuary } from '../services/sanctuaryApi';
+import { HeartFillLoader } from './HeartFillLoader';
 import { ResilientImage } from './ResilientImage';
 
 interface PasscodeGateProps {
@@ -80,8 +81,11 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
 
         <div className="flex flex-col justify-center p-8 sm:p-10">
           <div className="mb-6 flex items-center gap-2.5 text-sm text-[#F2B866]">
-            <Lock className="h-4 w-4" aria-hidden="true" />
-            <span>Private Sanctuary</span>
+            <Lock
+              className={`h-4 w-4 transition-transform ${submitting ? 'animate-pulse scale-110' : ''}`}
+              aria-hidden="true"
+            />
+            <span>{submitting ? 'Opening your sanctuary...' : 'Private Sanctuary'}</span>
           </div>
 
           <h1 className="font-display text-3xl font-medium tracking-tight text-[#F5EFE6] [text-wrap:balance]">
@@ -89,14 +93,14 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[#A89BB2]">
             {boyfriendName
-              ? `Welcome home, ${boyfriendName}. Enter our shared passcode to read your letters and memories.`
-              : 'Welcome home. Enter our shared passcode to read your letters and memories.'}
+              ? `Welcome home, ${boyfriendName}. Enter your passcode to continue.`
+              : 'Enter your passcode to open Midnight Post.'}
           </p>
 
           <form onSubmit={handleSubmit} className="mt-7 space-y-4">
             <div>
               <label htmlFor="shared-passcode" className="block text-xs font-medium text-[#D6CCDE]">
-                Shared Secret Passcode
+                Passcode
               </label>
               <div className="relative mt-2">
                 <input
@@ -128,17 +132,25 @@ export function PasscodeGate({ sharedCustomized, boyfriendName, onUnlocked }: Pa
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-[#F2B866] px-4 py-3 text-sm font-semibold text-[#120F17] transition-colors hover:bg-[#FBE2A8] disabled:opacity-60 cursor-pointer"
+              className={`relative flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-lg bg-[#F2B866] px-4 py-3 text-sm font-semibold text-[#120F17] transition-all hover:bg-[#FBE2A8] disabled:cursor-wait ${
+                submitting ? 'unlock-shimmer bg-[#F7CE8C] shadow-[0_0_24px_rgba(242,184,102,0.35)]' : 'cursor-pointer'
+              }`}
             >
-              {submitting ? 'Unlocking...' : 'Unlock Letters'}
+              {submitting ? (
+                <>
+                  <HeartFillLoader className="h-5 w-5 text-[#6D2337]" />
+                  <span>Unlocking...</span>
+                </>
+              ) : (
+                'Unlock'
+              )}
             </button>
           </form>
 
           {!sharedCustomized && (
             <p className="mt-6 border-t border-[#31293C] pt-4 text-xs leading-relaxed text-[#A89BB2]">
-              First visit? The starter passcode is{' '}
-              <span className="font-medium text-[#FBE2A8]">starlight</span>. You can change it
-              anytime inside Write → Passcode &amp; Alerts.
+              First visit? Starter reader passcode is{' '}
+              <span className="font-medium text-[#FBE2A8]">starlight</span>.
             </p>
           )}
         </div>
